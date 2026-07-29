@@ -216,7 +216,7 @@ function createSettlementFlexMessage(
           action: {
             type: "uri",
             label: "查看 SLICE 詳情",
-            uri: `${appUrl}/group/${groupId}`,
+            uri: `${appUrl}/group/${groupId}/settlements`,
           },
         },
       ],
