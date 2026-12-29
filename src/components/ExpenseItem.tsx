@@ -4,6 +4,7 @@ import type { Member, Expense, Group } from '../types';
 import { formatDate, formatCurrency } from '../utils/format';
 import { getPayers, resolvePayerDisplay } from '../utils/payers';
 import { isForeignExpense, getExpenseRate, convertToDefault } from '../utils/currency';
+import { PendingSyncBadge } from './PendingSyncBadge';
 
 interface ExpenseItemProps {
   expense: Expense;
@@ -52,6 +53,7 @@ export function ExpenseItem({
           <div className="flex items-center gap-1 mt-1 text-xs text-main-text/40 font-bold">
             <Calendar className="w-3 h-3 stroke-[2.5]" />
             {formatDate(exp.createdAt, i18n.language)}
+            {exp.hasPendingWrites && <PendingSyncBadge />}
           </div>
 
           {/* Who paid — all names when ≤2 payers, else primary + "+N" */}

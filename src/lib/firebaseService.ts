@@ -11,12 +11,46 @@ import {
   arrayRemove,
   writeBatch,
   deleteField,
+  onSnapshot,
+  type DocumentReference,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import type { Member, Expense, GroupCurrency } from '../types';
 import { validateCurrencyCode, FALLBACK_DEFAULT_CURRENCY } from '../utils/currency';
 
-export type ExpenseInput = Omit<Expense, 'id' | 'createdBy' | 'createdAt' | 'updatedAt'>;
+export type ExpenseInput = Omit<Expense, 'id' | 'createdBy' | 'createdAt' | 'updatedAt' | 'hasPendingWrites'>;
+
+// Offline-capable writes resolve `applied` once the change is in the local
+// cache (persisted to IndexedDB, so it survives a reload and is queued while
+// offline) — this takes milliseconds and never needs the network. `committed`
+// resolves when the server acknowledges the write (or rejects if it's refused,
+// e.g. by security rules after an offline replay). Callers must NOT await
+// `committed` on the UI path — offline it stays pending until reconnect.
+export interface PendingWrite {
+  applied: Promise<void>;
+  committed: Promise<void>;
+}
+
+// Resolves on the first snapshot of `ref` after a write was issued. Firestore
+// raises local snapshots only after the mutation batch is written to the local
+// store, so this confirms the write is durable on-device. A timeout guards
+// against a listener that never fires (e.g. permission error edge cases).
+function localWriteApplied(ref: DocumentReference): Promise<void> {
+  return new Promise(resolve => {
+    let finished = false;
+    let unsubscribe: (() => void) | null = null;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      unsubscribe?.();
+      resolve();
+    };
+    const timer = setTimeout(done, 3000);
+    unsubscribe = onSnapshot(ref, done, done);
+    if (finished) unsubscribe();
+  });
+}
 
 // Group and member names are capped at 50 chars by firestore.rules. Clamp here so
 // auto-derived names (e.g. a long Google displayName used as the host member name)
@@ -419,7 +453,7 @@ export const firebaseService = {
     });
   },
 
-  async addExpense(groupId: string, memberId: string, expenseData: ExpenseInput) {
+  addExpense(groupId: string, memberId: string, expenseData: ExpenseInput): PendingWrite & { id: string } {
     validateExpenseArrays(expenseData);
     const data: Record<string, unknown> = {
       ...expenseData,
@@ -434,10 +468,14 @@ export const firebaseService = {
       }
     });
 
-    return await addDoc(collection(db, 'groups', groupId, 'expenses'), data);
+    // Client-generated id + un-awaited setDoc: the write lands in the local
+    // cache synchronously (and is queued while offline).
+    const ref = doc(collection(db, 'groups', groupId, 'expenses'));
+    const committed = setDoc(ref, data);
+    return { id: ref.id, committed, applied: localWriteApplied(ref) };
   },
 
-  async updateExpense(groupId: string, expenseId: string, expenseData: Partial<ExpenseInput>) {
+  updateExpense(groupId: string, expenseId: string, expenseData: Partial<ExpenseInput>): PendingWrite {
     validateExpenseArrays(expenseData);
     const data: Record<string, unknown> = {
       ...expenseData,
@@ -457,11 +495,15 @@ export const firebaseService = {
       }
     });
 
-    await updateDoc(doc(db, 'groups', groupId, 'expenses', expenseId), data);
+    const ref = doc(db, 'groups', groupId, 'expenses', expenseId);
+    const committed = updateDoc(ref, data);
+    return { committed, applied: localWriteApplied(ref) };
   },
 
-  async deleteExpense(groupId: string, expenseId: string) {
-    await deleteDoc(doc(db, 'groups', groupId, 'expenses', expenseId));
+  deleteExpense(groupId: string, expenseId: string): PendingWrite {
+    const ref = doc(db, 'groups', groupId, 'expenses', expenseId);
+    const committed = deleteDoc(ref);
+    return { committed, applied: localWriteApplied(ref) };
   },
 
   async markSettlementPaid(

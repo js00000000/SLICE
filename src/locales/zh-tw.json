@@ -257,6 +257,14 @@
     "contact": "📬 fusion.labs.tw@gmail.com",
     "disclaimer": "本站為個人非營利專案，贊助為自願性質，不提供對價服務。"
   },
+  "offline": {
+    "banner": "目前離線中，支出會在恢復連線後自動同步",
+    "back_online": "已恢復連線，正在同步",
+    "saved_offline": "已離線儲存，連線後自動同步",
+    "deleted_offline": "已離線刪除，連線後自動同步",
+    "pending": "等待同步",
+    "sync_failed": "有一筆離線變更無法同步"
+  },
   "pwa": {
     "update_available": "有新版本可用",
     "refresh": "重新整理",

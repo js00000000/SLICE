@@ -10,7 +10,7 @@ import {
   getDoc,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { firebaseService, type ExpenseInput } from '../lib/firebaseService';
+import { firebaseService, type ExpenseInput, type PendingWrite } from '../lib/firebaseService';
 import type { Member, Group, GroupCurrency, Expense, UserSettings, SettlementRecord } from '../types';
 import { calculateBalancesAndSettlements } from '../lib/settlement';
 import { buildRateMap } from '../utils/currency';
@@ -241,7 +241,7 @@ export function GroupProvider({ children }: { children: ReactNode }) {
     });
 
     const unsubMembers = onSnapshot(collection(db, 'groups', groupId, 'members'), (snapshot) => {
-      const membersData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Member));
+      const membersData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) } as Member));
       membersData.sort((a, b) => (a.createdAt?.toMillis() || 0) - (b.createdAt?.toMillis() || 0));
       setMembers(membersData);
 
@@ -270,8 +270,16 @@ export function GroupProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const unsubExpenses = onSnapshot(collection(db, 'groups', groupId, 'expenses'), (snapshot) => {
-      const expensesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Expense));
+    // includeMetadataChanges: re-fire when a locally queued (offline) write is
+    // acknowledged so the per-expense pending-sync badge clears. 'estimate'
+    // gives pending serverTimestamp() fields a local value, so expenses created
+    // offline sort and display their date correctly instead of reading null.
+    const unsubExpenses = onSnapshot(collection(db, 'groups', groupId, 'expenses'), { includeMetadataChanges: true }, (snapshot) => {
+      const expensesData = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data({ serverTimestamps: 'estimate' }),
+        hasPendingWrites: doc.metadata.hasPendingWrites,
+      } as Expense));
       expensesData.sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
       setExpenses(expensesData);
     }, (error) => {
@@ -279,7 +287,7 @@ export function GroupProvider({ children }: { children: ReactNode }) {
     });
 
     const unsubSettlements = onSnapshot(collection(db, 'groups', groupId, 'settlements'), (snapshot) => {
-      const settlementsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SettlementRecord));
+      const settlementsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data({ serverTimestamps: 'estimate' }) } as SettlementRecord));
       settlementsData.sort((a, b) => (b.completedAt?.toMillis() || 0) - (a.completedAt?.toMillis() || 0));
       setCompletedSettlements(settlementsData);
     }, (error) => {
@@ -556,13 +564,27 @@ export function GroupProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Expense writes are applied to the local cache immediately and queued by
+  // Firestore while offline, so handlers resolve without waiting for the
+  // server. A write the server later rejects (e.g. rules on offline replay) is
+  // rolled back locally by the SDK; surface that to the user here.
+  const watchSync = async (write: PendingWrite) => {
+    write.committed.catch(err => {
+      console.error('Expense sync failed:', err);
+      toast.error(t('offline.sync_failed'));
+    });
+    // Wait only for the on-device write (ms, works offline) so the change is
+    // durable before the UI closes/navigates.
+    await write.applied;
+  };
+
   const handleAddExpense = async (expenseData: ExpenseInput) => {
     if (!user || !groupId || !currentMemberId) return;
     if (isSettled) {
       toast.error(t('settle.locked_msg'));
       return;
     }
-    await firebaseService.addExpense(groupId, currentMemberId, expenseData);
+    await watchSync(firebaseService.addExpense(groupId, currentMemberId, expenseData));
   };
 
   const handleUpdateExpense = async (expenseId: string, expenseData: Partial<ExpenseInput>) => {
@@ -571,7 +593,7 @@ export function GroupProvider({ children }: { children: ReactNode }) {
       toast.error(t('settle.locked_msg'));
       return;
     }
-    await firebaseService.updateExpense(groupId, expenseId, expenseData);
+    await watchSync(firebaseService.updateExpense(groupId, expenseId, expenseData));
   };
 
   const handleDeleteExpense = async (expense: Expense) => {
@@ -582,8 +604,8 @@ export function GroupProvider({ children }: { children: ReactNode }) {
     }
     const isConfirmed = await confirm(t('expenses.delete_msg'));
     if (isConfirmed) {
-      await firebaseService.deleteExpense(groupId, expense.id);
-      toast.success(t('expenses.deleted'));
+      await watchSync(firebaseService.deleteExpense(groupId, expense.id));
+      toast.success(t(navigator.onLine ? 'expenses.deleted' : 'offline.deleted_offline'));
     }
   };
 

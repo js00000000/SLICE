@@ -257,6 +257,14 @@
     "contact": "📬 fusion.labs.tw@gmail.com",
     "disclaimer": "This site is a personal non-profit project. Sponsorship is voluntary and does not provide any consideration/service."
   },
+  "offline": {
+    "banner": "You're offline — expenses will sync when you reconnect",
+    "back_online": "Back online — syncing changes",
+    "saved_offline": "Saved offline · will sync automatically",
+    "deleted_offline": "Deleted offline · will sync automatically",
+    "pending": "Waiting to sync",
+    "sync_failed": "An offline change couldn't be synced"
+  },
   "pwa": {
     "update_available": "New version available",
     "refresh": "Refresh",

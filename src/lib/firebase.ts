@@ -1,5 +1,11 @@
 import { initializeApp } from "firebase/app";
-import { getFirestore } from "firebase/firestore";
+import {
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  memoryLocalCache,
+  type Firestore,
+} from "firebase/firestore";
 import { getAuth, GoogleAuthProvider, OAuthProvider } from "firebase/auth";
 import { getAnalytics } from "firebase/analytics";
 
@@ -14,7 +20,21 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app);
+// Persist Firestore data + queued writes in IndexedDB so the app keeps working
+// offline: cached groups/expenses render after an offline reload, and expenses
+// added/edited offline sync automatically when connectivity returns. Falls back
+// to the in-memory cache where IndexedDB is unavailable (some in-app webviews).
+function createDb(): Firestore {
+  try {
+    return initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    });
+  } catch (err) {
+    console.warn("Persistent Firestore cache unavailable; using memory cache.", err);
+    return initializeFirestore(app, { localCache: memoryLocalCache() });
+  }
+}
+export const db = createDb();
 export const auth = getAuth(app);
 
 export const googleProvider = new GoogleAuthProvider();
