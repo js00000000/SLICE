@@ -8,6 +8,7 @@ import {
   doc,
   onSnapshot,
   getDoc,
+  getDocFromCache,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { firebaseService, type ExpenseInput, type PendingWrite } from '../lib/firebaseService';
@@ -138,13 +139,33 @@ export function GroupProvider({ children }: { children: ReactNode }) {
           // JOINED but didn't create. Individual get()s are allowed for any
           // group the user can already name (which is exactly joinedGroupIds).
           // Cap matches the previous 30-id `in` limit.
-          Promise.all(
-            ids.slice(0, 30).map(id => getDoc(doc(db, 'groups', id)))
-          ).then(snaps => {
-            const groupsData = snaps
-              .filter(snap => snap.exists())
+          const targetIds = ids.slice(0, 30);
+          const readAll = async (fromCacheOnly: boolean) => {
+            const snaps = await Promise.all(
+              targetIds.map(id => {
+                const ref = doc(db, 'groups', id);
+                const p = fromCacheOnly ? getDocFromCache(ref) : getDoc(ref);
+                // Per-doc catch so one uncached/deleted group never drops the rest.
+                return p.catch(() => null);
+              })
+            );
+            return snaps
+              .filter((snap): snap is NonNullable<typeof snap> => !!snap && snap.exists())
               .map(snap => ({ id: snap.id, ...snap.data() } as Group));
-            setMyGroups(groupsData);
+          };
+
+          // Always populate from local cache first so offline (and slow-network)
+          // group lists render immediately without waiting on getDoc() RPCs.
+          readAll(true).then(cachedGroups => {
+            if (cachedGroups.length > 0) {
+              setMyGroups(cachedGroups);
+            }
+            if (!navigator.onLine) return;
+            return readAll(false).then(freshGroups => {
+              if (freshGroups.length > 0) {
+                setMyGroups(freshGroups);
+              }
+            });
           }).catch(err => console.error("Fetch my groups error:", err));
         } else {
           setMyGroups([]);
@@ -531,6 +552,12 @@ export function GroupProvider({ children }: { children: ReactNode }) {
     // it, navigating directly A→B keeps a stale membershipReady=true and a
     // permission-denied listener from the racing subscription never retries.
     setMembershipReady(false);
+    // While offline, don't block expenses/settlements on a server getDoc()
+    // inside ensureGroupMembership — proceed straight to the cached listeners.
+    if (!navigator.onLine) {
+      setMembershipReady(true);
+      return;
+    }
     let cancelled = false;
     firebaseService.ensureGroupMembership(groupId, currentMemberId, user.uid)
       .then(() => { if (!cancelled) setMembershipReady(true); })

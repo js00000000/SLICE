@@ -57,4 +57,15 @@ test('adds and edits an expense offline, then syncs on reconnect', async ({ page
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Offline Taxi' })).toBeVisible();
   await expect(page.getByText('$95')).toBeVisible();
+
+  // Offline group list: navigating to '/' while offline still shows cached groups
+  // and lets the user open the group and see cached expenses.
+  await setNetwork(page, context, true);
+  await expect(page.getByTestId('offline-banner')).toBeVisible();
+  await page.getByRole('button', { name: /SLICE/ }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('button', { name: /Untitled Trip/ })).toBeVisible();
+  await page.getByRole('button', { name: /Untitled Trip/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/group/${groupId}$`));
+  await expect(page.getByText('1 Expenses')).toBeVisible();
 });
