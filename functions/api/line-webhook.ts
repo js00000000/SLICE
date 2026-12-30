@@ -349,12 +349,7 @@ async function handlePersonalChatEvent(
         {
           type: "flex",
           altText: `【SLICE】開啟「${info.group.name}」記帳表單`,
-          contents: createPersonalMenuFlex(
-            info.group,
-            info.member,
-            appUrl,
-            `點擊下方「➕ 記一筆支出」即可在瀏覽器開啟完整記帳表單！`
-          ),
+          contents: createOpenExpenseFormFlex(info.group, info.member, appUrl),
         },
       ],
       env.LINE_CHANNEL_ACCESS_TOKEN
@@ -644,9 +639,10 @@ function createPersonalMenuFlex(
       color: "#FF6B35",
       height: "sm",
       action: {
-        type: "uri",
+        type: "postback",
         label: "➕ 記一筆支出",
-        uri: `${appUrl}/line-expense?groupId=${encodeURIComponent(activeGroup.id)}&openExternalBrowser=1`,
+        data: "action=start_expense",
+        displayText: "記帳",
       },
     });
   }
@@ -702,6 +698,66 @@ function createPersonalMenuFlex(
       layout: "vertical",
       spacing: "sm",
       contents: footerButtons,
+    },
+  };
+}
+
+function createOpenExpenseFormFlex(group: GroupDoc, member: MemberDoc, appUrl: string) {
+  return {
+    type: "bubble",
+    size: "mega",
+    header: {
+      type: "box",
+      layout: "vertical",
+      backgroundColor: "#FF6B35",
+      contents: [
+        {
+          type: "text",
+          text: "新增支出表單",
+          weight: "bold",
+          color: "#FFFFFF",
+          size: "lg",
+        },
+      ],
+    },
+    body: {
+      type: "box",
+      layout: "vertical",
+      spacing: "sm",
+      contents: [
+        { type: "text", text: `📌 群組：${group.name}`, size: "md", weight: "bold", color: "#1A1A2E", wrap: true },
+        { type: "text", text: `成員身分：${member.name}`, size: "xs", color: "#FF6B35", weight: "bold" },
+        { type: "text", text: "點擊下方按鈕將在瀏覽器開啟完整記帳表單。", size: "sm", color: "#555555", wrap: true, margin: "sm" },
+      ],
+    },
+    footer: {
+      type: "box",
+      layout: "vertical",
+      spacing: "sm",
+      contents: [
+        {
+          type: "button",
+          style: "primary",
+          color: "#FF6B35",
+          height: "sm",
+          action: {
+            type: "uri",
+            label: "📝 開啟記帳表單",
+            uri: `${appUrl}/line-expense?groupId=${encodeURIComponent(group.id)}&openExternalBrowser=1`,
+          },
+        },
+        {
+          type: "button",
+          style: "secondary",
+          height: "sm",
+          action: {
+            type: "postback",
+            label: "🔄 切換綁定群組",
+            data: "action=list_groups",
+            displayText: "切換群組",
+          },
+        },
+      ],
     },
   };
 }
