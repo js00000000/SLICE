@@ -260,10 +260,18 @@ async function handlePersonalChatEvent(
       return;
     }
 
-    await firestorePatchDoc(projectId, fsToken, `lineUsers/${lineUserId}`, {
-      activeGroupId: targetGroupId,
-      updatedAt: new Date(),
-    }, ["activeGroupId", "updatedAt"]);
+    try {
+      await firestorePatchDoc(projectId, fsToken, `lineUsers/${lineUserId}`, {
+        activeGroupId: targetGroupId,
+        updatedAt: new Date(),
+      }, ["activeGroupId", "updatedAt"], true);
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("NOT_FOUND")) {
+        await replyText(replyToken, "您的 LINE 帳號綁定已解除，請重新發送訊息進行綁定。", env.LINE_CHANNEL_ACCESS_TOKEN);
+        return;
+      }
+      throw err;
+    }
 
     await replyLineMessages(
       replyToken,
@@ -1028,12 +1036,14 @@ async function firestorePatchDoc(
   token: string,
   docPath: string,
   obj: Record<string, unknown>,
-  updateMaskFields: string[]
+  updateMaskFields: string[],
+  requireExists = false
 ): Promise<void> {
   const maskParams = updateMaskFields
     .map((f) => `updateMask.fieldPaths=${encodeURIComponent(f)}`)
     .join("&");
-  const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${docPath}?${maskParams}`;
+  const existsParam = requireExists ? "&currentDocument.exists=true" : "";
+  const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${docPath}?${maskParams}${existsParam}`;
   const res = await fetch(url, {
     method: "PATCH",
     headers: {
@@ -1043,6 +1053,13 @@ async function firestorePatchDoc(
     body: JSON.stringify({ fields: toFirestoreFields(obj) }),
   });
   if (!res.ok) {
+    if (res.status === 404 || res.status === 400) {
+      const errText = await res.text();
+      if (requireExists && (errText.includes("NOT_FOUND") || errText.includes("FAILED_PRECONDITION"))) {
+        throw new Error(`Firestore PATCH ${docPath} NOT_FOUND`);
+      }
+      throw new Error(`Firestore PATCH ${docPath} failed: ${errText}`);
+    }
     throw new Error(`Firestore PATCH ${docPath} failed: ${await res.text()}`);
   }
 }
