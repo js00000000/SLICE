@@ -4,7 +4,6 @@ import { useLocation } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { toastExpenseSaved } from '../utils/expenseToast';
 import { APP_NAME } from '../constants';
 import type { Expense } from '../types';
 import { ExpensesList } from '../components/ExpensesList';
@@ -162,10 +161,10 @@ export function ExpensesPage() {
           onSave={async (data, id) => {
             if (id) {
               await handleUpdateExpense(id, data);
-              toastExpenseSaved(t, true);
+              toast.success(t('expenses.updated'));
             } else {
               await handleAddExpense(data);
-              toastExpenseSaved(t, false);
+              toast.success(t('expenses.added'));
             }
             setIsExpenseModalOpen(false);
             setExpenseToEdit(null);

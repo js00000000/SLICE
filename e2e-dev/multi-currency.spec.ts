@@ -47,7 +47,6 @@ test('expense in a foreign currency shows original + converted amounts', async (
   // Settings → add JPY @ 0.21, then go back to the dashboard.
   await page.goto(`/group/${groupId}/members`);
   await addCurrency(page, { code: 'JPY', rate: '0.21' });
-  await expect(page.locator('section').filter({ hasText: 'Currencies' }).getByText('JPY · Exchange Rate')).toBeVisible();
   // Confirm the currency committed server-side before leaving this page: the
   // dashboard reads the group doc on a fresh load, and if the write hasn't
   // landed yet the expense modal renders no currency chips at all (the observed
@@ -132,7 +131,6 @@ test('removing a currency requires confirmation and is blocked while in use', as
   await confirmDialog(page);
   await expect(section.getByText('KRW · Exchange Rate')).toHaveCount(0);
   await addCurrency(page, { code: 'JPY', rate: '0.21' });
-  await expect(section.getByText('JPY · Exchange Rate')).toBeVisible();
   // JPY must be committed server-side before the dashboard expense modal can
   // offer it as a chip on a fresh load — re-read until it's durable.
   await reloadUntil(page, () => expect(section.getByText('JPY · Exchange Rate')).toBeVisible({ timeout: 5_000 }));

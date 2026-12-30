@@ -5,7 +5,6 @@ import { formatDate, formatCurrency } from '../utils/format';
 import { calculateEvenSplit } from '../utils/split';
 import { isForeignExpense, getExpenseRate, convertToDefault } from '../utils/currency';
 import { useScrollLock } from '../hooks/useScrollLock';
-import { PendingSyncBadge } from './PendingSyncBadge';
 
 interface ExpenseDetailModalProps {
   expense: Expense;
@@ -90,7 +89,6 @@ export function ExpenseDetailModal({
             <div className="flex items-center gap-1 mt-1 text-xs text-main-text/50 font-bold">
               <Calendar className="w-3.5 h-3.5 stroke-[2.5]" />
               {formatDate(exp.createdAt, i18n.language)}
-              {exp.hasPendingWrites && <PendingSyncBadge />}
             </div>
           </div>
           <button

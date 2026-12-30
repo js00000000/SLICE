@@ -41,7 +41,6 @@ test('host renames the group', async ({ page }) => {
   // comes later and carries a placeholder).
   await page.getByRole('textbox').first().fill('Beach Trip');
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('Success')).toBeVisible();
 
   // The rename propagates to the dashboard heading via the group-doc listener.
   // The group-doc update may not have committed before this fresh dashboard load

@@ -6,7 +6,6 @@ import { APP_NAME } from '../constants';
 import { useAuth } from '../contexts/AuthContext';
 import { useDialog } from '../contexts/DialogContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
-import { OfflineBanner } from './OfflineBanner';
 
 interface AppHeaderProps {
   showBack?: boolean;
@@ -228,7 +227,6 @@ export function AppHeader({
           )}
         </div>
       </div>
-      <OfflineBanner />
     </header>
   );
 }

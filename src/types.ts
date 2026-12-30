@@ -53,8 +53,6 @@ export interface Expense {
   createdBy: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
-  /** Client-only: true while a local (e.g. offline) write hasn't been acknowledged by the server. Never persisted. */
-  hasPendingWrites?: boolean;
 }
 
 export interface SettlementRecord {

@@ -3,7 +3,6 @@ import { LayoutDashboard, DollarSign, Plus, Receipt, Users, Lock } from 'lucide-
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { toastExpenseSaved } from '../utils/expenseToast';
 import { useGroup } from '../contexts/GroupContext';
 import { ExpenseModal } from './ExpenseModal';
 
@@ -283,7 +282,7 @@ export function BottomNav({ activeTab, groupId: propGroupId, onAddClick }: Botto
           onClose={() => setIsAddModalOpen(false)}
           onSave={async (data) => {
             await handleAddExpense(data);
-            toastExpenseSaved(t, false);
+            toast.success(t('expenses.added'));
             setIsAddModalOpen(false);
             navigate(`/group/${groupId}/expenses`);
           }}

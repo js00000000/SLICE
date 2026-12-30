@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { toastExpenseSaved } from '../utils/expenseToast';
 import { APP_NAME } from '../constants';
 import { ExpenseModal } from '../components/ExpenseModal';
 import { ProfileModal } from '../components/ProfileModal';
@@ -317,10 +316,10 @@ export function DashboardPage() {
           onSave={async (data, id) => {
             if (id) {
               await handleUpdateExpense(id, data);
-              toastExpenseSaved(t, true);
+              toast.success(t('expenses.updated'));
             } else {
               await handleAddExpense(data);
-              toastExpenseSaved(t, false);
+              toast.success(t('expenses.added'));
               navigate(`/group/${groupId}/expenses`);
             }
             setIsExpenseModalOpen(false);
