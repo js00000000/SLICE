@@ -1,17 +1,41 @@
+import { firestoreGetDoc, getFirestoreAccessToken, verifyFirebaseIdToken } from "./_firebase";
+
 export const onRequestPost: PagesFunction<{
   LINE_CHANNEL_ACCESS_TOKEN: string;
   APP_URL?: string;
+  FIREBASE_PROJECT_ID?: string;
+  FIREBASE_CLIENT_EMAIL?: string;
+  FIREBASE_PRIVATE_KEY?: string;
 }> = async (context) => {
   const { request, env } = context;
 
-  if (!env.LINE_CHANNEL_ACCESS_TOKEN) {
-    console.error("Missing LINE_CHANNEL_ACCESS_TOKEN");
+  if (
+    !env.LINE_CHANNEL_ACCESS_TOKEN ||
+    !env.FIREBASE_PROJECT_ID ||
+    !env.FIREBASE_CLIENT_EMAIL ||
+    !env.FIREBASE_PRIVATE_KEY
+  ) {
+    console.error("Missing required server environment variables for send-settlement");
     return new Response("Server configuration error", { status: 500 });
+  }
+
+  // 0. 驗證呼叫者的 Firebase ID Token
+  const authHeader = request.headers.get("Authorization") || "";
+  const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!idToken) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
+  let callerUid: string;
+  try {
+    callerUid = await verifyFirebaseIdToken(idToken, env.FIREBASE_PROJECT_ID);
+  } catch (err) {
+    console.warn("Invalid Firebase ID token on send-settlement:", err);
+    return new Response("Unauthorized", { status: 401 });
   }
 
   // 1. 解析來自 SLICE 前端的請求資料
   let body: {
-    lineGroupId: string;
     groupName: string;
     groupId: string;
     settlements: Array<{ fromName: string; toName: string; amount: number }>;
@@ -25,10 +49,28 @@ export const onRequestPost: PagesFunction<{
     return new Response("Invalid JSON body", { status: 400 });
   }
 
-  const { lineGroupId, groupName, groupId, settlements, currencySymbol = "$", totalSpend } = body;
+  const { groupName, groupId, settlements, currencySymbol = "$", totalSpend } = body;
 
-  if (!lineGroupId || !groupName || !groupId || !settlements) {
+  if (!groupName || !groupId || !Array.isArray(settlements)) {
     return new Response("Missing required parameters", { status: 400 });
+  }
+
+  // 1b. 從 Firestore 驗證群組存在、呼叫者為主辦人 (createdBy)、並使用伺服器端的 lineGroupId
+  const fsToken = await getFirestoreAccessToken(env.FIREBASE_CLIENT_EMAIL, env.FIREBASE_PRIVATE_KEY);
+  const groupDoc = await firestoreGetDoc(
+    env.FIREBASE_PROJECT_ID,
+    fsToken,
+    `groups/${encodeURIComponent(groupId)}`
+  );
+  if (!groupDoc) {
+    return new Response("Group not found", { status: 404 });
+  }
+  if (groupDoc.createdBy !== callerUid) {
+    return new Response("Forbidden: only group host can send settlement notifications", { status: 403 });
+  }
+  const lineGroupId = typeof groupDoc.lineGroupId === "string" ? groupDoc.lineGroupId : "";
+  if (!lineGroupId) {
+    return new Response("Group is not bound to a LINE group", { status: 400 });
   }
 
   const appUrl = env.APP_URL || "https://preview.slice-75o.pages.dev";

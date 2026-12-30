@@ -41,9 +41,10 @@ export function SettlementsPage() {
   const [sendingLineNotify, setSendingLineNotify] = useState(false);
 
   const handleSendLineNotification = async () => {
-    if (!groupId || !currentGroup?.lineGroupId) return;
+    if (!groupId || !currentGroup?.lineGroupId || !user) return;
     setSendingLineNotify(true);
     try {
+      const idToken = await user.getIdToken();
       const rates = buildRateMap(currentGroup);
       const { settlements: calculated } = calculateBalancesAndSettlements(
         members,
@@ -66,10 +67,10 @@ export function SettlementsPage() {
       const res = await fetch('/api/send-settlement', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
         },
         body: JSON.stringify({
-          lineGroupId: currentGroup.lineGroupId,
           groupName: currentGroup.name,
           groupId: groupId,
           settlements: settlementsWithName,
