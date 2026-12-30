@@ -264,7 +264,11 @@
     "unmark_title": "Undo Payment?",
     "unmark_msg": "This removes the payment record and restores the balance.",
     "unmark_toast": "Payment record removed",
-    "unmark_not_allowed": "Only the host or person who recorded this can undo it."
+    "unmark_not_allowed": "Only the host or person who recorded this can undo it.",
+    "copy_summary": "Copy Summary",
+    "copied_summary": "Copied!",
+    "copy_summary_toast": "Settlement summary copied!",
+    "share_summary": "Share Settlement"
   },
   "webview": {
     "title": "In-App Browser Warning",

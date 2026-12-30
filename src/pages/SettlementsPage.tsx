@@ -8,12 +8,13 @@ import { BalancesView } from '../components/BalancesView';
 import { SettledCTACard } from '../components/SettledCTACard';
 import { ProfileModal } from '../components/ProfileModal';
 import { shareGroup } from '../utils/shareGroup';
+import { shareSettlementSummary } from '../utils/shareSettlement';
 import { BottomNav } from '../components/BottomNav';
 import { AppHeader } from '../components/AppHeader';
 import { useGroup } from '../contexts/GroupContext';
 import { useAuth } from '../contexts/AuthContext';
 import { calculateBalancesAndSettlements } from '../lib/settlement';
-import { buildRateMap } from '../utils/currency';
+import { buildRateMap, getDefaultCurrency } from '../utils/currency';
 import { firebaseService } from '../lib/firebaseService';
 
 export function SettlementsPage() {
@@ -40,29 +41,53 @@ export function SettlementsPage() {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [sendingLineNotify, setSendingLineNotify] = useState(false);
 
+  const buildSettlementPayload = () => {
+    const rates = buildRateMap(currentGroup);
+    const { settlements: calculated } = calculateBalancesAndSettlements(
+      members,
+      expenses,
+      completedSettlements,
+      rates
+    );
+
+    const settlementsWithName = calculated.map(s => ({
+      fromName: members.find(m => m.id === s.from)?.name || 'Unknown',
+      toName: members.find(m => m.id === s.to)?.name || 'Unknown',
+      amount: s.amount
+    }));
+
+    const totalSpend = expenses.reduce((sum, exp) => {
+      const rate = exp.currency !== undefined ? (rates[exp.currency] ?? 1) : 1;
+      return sum + parseFloat(exp.amount.toString()) * rate;
+    }, 0);
+
+    return {
+      settlementsWithName,
+      totalSpend,
+      currencyCode: getDefaultCurrency(currentGroup),
+    };
+  };
+
+  const handleShareSummary = async () => {
+    if (!groupId) return;
+    const { settlementsWithName, totalSpend, currencyCode } = buildSettlementPayload();
+    await shareSettlementSummary({
+      groupName: currentGroup?.name,
+      groupId,
+      settlements: settlementsWithName,
+      currencyCode,
+      totalSpend,
+      isZh,
+      copiedToastMsg: t('settle.copy_summary_toast'),
+    });
+  };
+
   const handleSendLineNotification = async () => {
     if (!groupId || !currentGroup?.lineGroupId || !user) return;
     setSendingLineNotify(true);
     try {
       const idToken = await user.getIdToken();
-      const rates = buildRateMap(currentGroup);
-      const { settlements: calculated } = calculateBalancesAndSettlements(
-        members,
-        expenses,
-        completedSettlements,
-        rates
-      );
-
-      const settlementsWithName = calculated.map(s => ({
-        fromName: members.find(m => m.id === s.from)?.name || 'Unknown',
-        toName: members.find(m => m.id === s.to)?.name || 'Unknown',
-        amount: s.amount
-      }));
-
-      const totalSpend = expenses.reduce((sum, exp) => {
-        const rate = exp.currency !== undefined ? (rates[exp.currency] ?? 1) : 1;
-        return sum + parseFloat(exp.amount.toString()) * rate;
-      }, 0);
+      const { settlementsWithName, totalSpend } = buildSettlementPayload();
 
       const res = await fetch('/api/send-settlement', {
         method: 'POST',
@@ -195,12 +220,21 @@ export function SettlementsPage() {
               )}
             </div>
 
+            {/* Share settlement summary */}
+            <button
+              onClick={handleShareSummary}
+              className="w-full flex items-center justify-center gap-2 px-5 py-3.5 bg-accent-orange text-white rounded-[20px] font-nunito font-black text-base border-3 border-main-text shadow-[4px_4px_0px_#1A1A2E] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[2px_2px_0px_#1A1A2E] hover:bg-[#ff7b4b] transition-all cursor-pointer"
+            >
+              <Share2 className="w-5 h-5 stroke-[2.5]" />
+              <span>{t('settle.share_summary')}</span>
+            </button>
+
             {/* LINE Group notification button, manually triggered */}
             {currentGroup?.lineGroupId && (
               <button
                 onClick={handleSendLineNotification}
                 disabled={sendingLineNotify}
-                className="w-full flex items-center justify-center gap-2 px-5 py-4 bg-accent-orange text-white rounded-[20px] font-nunito font-black text-base border-3 border-main-text shadow-[4px_4px_0px_#1A1A2E] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[2px_2px_0px_#1A1A2E] hover:bg-[#ff7b4b] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full flex items-center justify-center gap-2 px-5 py-3.5 bg-brand-light text-accent-orange rounded-[20px] font-nunito font-black text-base border-3 border-main-text shadow-[4px_4px_0px_#1A1A2E] active:translate-x-[1px] active:translate-y-[1px] active:shadow-[2px_2px_0px_#1A1A2E] hover:bg-white transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {sendingLineNotify ? (
                   <>

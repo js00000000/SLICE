@@ -264,7 +264,11 @@
     "unmark_title": "撤銷此筆付款？",
     "unmark_msg": "將刪除此筆付款紀錄並回復結算金額。",
     "unmark_toast": "已撤銷此筆付款紀錄",
-    "unmark_not_allowed": "只有主持人或建立此紀錄的人可以撤銷。"
+    "unmark_not_allowed": "只有主持人或建立此紀錄的人可以撤銷。",
+    "copy_summary": "複製結算明細",
+    "copied_summary": "已複製！",
+    "copy_summary_toast": "已複製結算明細！",
+    "share_summary": "分享結算明細"
   },
   "webview": {
     "title": "建議使用外部瀏覽器",
