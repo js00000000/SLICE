@@ -302,7 +302,7 @@ describe('settled group currency settings lock', () => {
 });
 
 describe('LINE Bot account binding rules (/lineBindTokens & /lineUsers)', () => {
-  it('authenticated user can read and consume an unused lineBindToken', async () => {
+  it('SECURITY: clients cannot read, create, list, or update lineBindTokens', async () => {
     await seed(async (db) => {
       await setDoc(doc(db, 'lineBindTokens', 'bind-tok-1'), {
         lineUserId: 'U12345',
@@ -311,23 +311,8 @@ describe('LINE Bot account binding rules (/lineBindTokens & /lineUsers)', () => 
       });
     });
 
-    await assertSucceeds(getDoc(doc(asUser(MEMBER), 'lineBindTokens', 'bind-tok-1')));
-    await assertSucceeds(
-      updateDoc(doc(asUser(MEMBER), 'lineBindTokens', 'bind-tok-1'), {
-        used: true,
-      }),
-    );
-  });
-
-  it('SECURITY: user cannot create or list lineBindTokens or hijack lineUserId on consume', async () => {
-    await seed(async (db) => {
-      await setDoc(doc(db, 'lineBindTokens', 'bind-tok-2'), {
-        lineUserId: 'U12345',
-        used: false,
-        expiresAt: new Date(Date.now() + 600_000),
-      });
-    });
-
+    await assertFails(getDoc(doc(asUser(MEMBER), 'lineBindTokens', 'bind-tok-1')));
+    await assertFails(getDocs(collection(asUser(ATTACKER), 'lineBindTokens')));
     await assertFails(
       setDoc(doc(asUser(ATTACKER), 'lineBindTokens', 'forged-tok'), {
         lineUserId: 'U12345',
@@ -335,29 +320,37 @@ describe('LINE Bot account binding rules (/lineBindTokens & /lineUsers)', () => 
         expiresAt: new Date(Date.now() + 600_000),
       }),
     );
-    await assertFails(getDocs(collection(asUser(ATTACKER), 'lineBindTokens')));
     await assertFails(
-      updateDoc(doc(asUser(ATTACKER), 'lineBindTokens', 'bind-tok-2'), {
+      updateDoc(doc(asUser(ATTACKER), 'lineBindTokens', 'bind-tok-1'), {
         used: true,
-        lineUserId: 'U99999',
       }),
     );
   });
 
-  it('user can create, read, and delete their own lineUsers binding, but not another user’s', async () => {
-    await assertSucceeds(
-      setDoc(doc(asUser(MEMBER), 'lineUsers', 'U_MEMBER'), {
-        firebaseUid: MEMBER,
+  it('SECURITY: clients cannot pre-create or update lineUsers, but owner can read and delete their own binding', async () => {
+    await assertFails(
+      setDoc(doc(asUser(ATTACKER), 'lineUsers', 'U_VICTIM'), {
+        firebaseUid: ATTACKER,
         activeGroupId: null,
       }),
     );
+
+    await seed(async (db) => {
+      await setDoc(doc(db, 'lineUsers', 'U_MEMBER'), {
+        firebaseUid: MEMBER,
+        activeGroupId: null,
+      });
+    });
+
     await assertSucceeds(getDoc(doc(asUser(MEMBER), 'lineUsers', 'U_MEMBER')));
     await assertFails(getDoc(doc(asUser(ATTACKER), 'lineUsers', 'U_MEMBER')));
     await assertFails(
-      setDoc(doc(asUser(ATTACKER), 'lineUsers', 'U_MEMBER'), {
-        firebaseUid: MEMBER,
-        activeGroupId: 'hacked',
+      updateDoc(doc(asUser(MEMBER), 'lineUsers', 'U_MEMBER'), {
+        activeGroupId: 'group-1',
       }),
     );
+    const { deleteDoc } = await import('firebase/firestore');
+    await assertFails(deleteDoc(doc(asUser(ATTACKER), 'lineUsers', 'U_MEMBER')));
+    await assertSucceeds(deleteDoc(doc(asUser(MEMBER), 'lineUsers', 'U_MEMBER')));
   });
 });

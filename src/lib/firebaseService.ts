@@ -490,40 +490,24 @@ export const firebaseService = {
     return (userSnap.data().lineUserId as string | null | undefined) ?? null;
   },
 
-  async consumeLineBindToken(token: string, firebaseUid: string): Promise<{ lineUserId: string }> {
-    const tokenRef = doc(db, 'lineBindTokens', token);
-    const tokenSnap = await getDoc(tokenRef);
-    if (!tokenSnap.exists()) {
-      throw new Error('TOKEN_NOT_FOUND');
+  async consumeLineBindToken(token: string, idToken: string): Promise<{ lineUserId: string }> {
+    const res = await fetch('/api/line-bind', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ token }),
+    });
+
+    const payload = (await res.json().catch(() => ({}))) as { lineUserId?: string; error?: string };
+    if (!res.ok) {
+      throw new Error(payload.error || 'TOKEN_INVALID');
     }
-    const data = tokenSnap.data();
-    if (data.used) {
-      throw new Error('TOKEN_USED');
-    }
-    const expiresAtMs = data.expiresAt?.toMillis ? data.expiresAt.toMillis() : 0;
-    if (expiresAtMs && Date.now() > expiresAtMs) {
-      throw new Error('TOKEN_EXPIRED');
-    }
-    const lineUserId = data.lineUserId as string;
-    if (!lineUserId) {
+    if (!payload.lineUserId) {
       throw new Error('TOKEN_INVALID');
     }
-
-    const batch = writeBatch(db);
-    batch.set(doc(db, 'lineUsers', lineUserId), {
-      firebaseUid,
-      activeGroupId: null,
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'users', firebaseUid), {
-      lineUserId,
-    }, { merge: true });
-    batch.update(tokenRef, {
-      used: true,
-    });
-    await batch.commit();
-
-    return { lineUserId };
+    return { lineUserId: payload.lineUserId };
   },
 
   async unbindLineBotAccount(firebaseUid: string, lineUserId: string): Promise<void> {

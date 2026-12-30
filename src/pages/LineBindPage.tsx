@@ -25,12 +25,13 @@ export function LineBindPage() {
   }, [t]);
 
   useEffect(() => {
-    if (!token || !user?.uid) return;
+    if (!token || !user) return;
     let cancelled = false;
 
     const bind = async () => {
       try {
-        await firebaseService.consumeLineBindToken(token, user.uid);
+        const idToken = await user.getIdToken();
+        await firebaseService.consumeLineBindToken(token, idToken);
         if (!cancelled) {
           setStatus('success');
         }
@@ -54,7 +55,7 @@ export function LineBindPage() {
     return () => {
       cancelled = true;
     };
-  }, [token, user?.uid]);
+  }, [token, user]);
 
   const isZh = i18n.resolvedLanguage?.startsWith('zh');
 

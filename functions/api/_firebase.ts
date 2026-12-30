@@ -157,6 +157,68 @@ export async function firestoreGetDoc(
   return fromFirestoreFields(doc.fields || {});
 }
 
+export async function firestoreSetDoc(
+  projectId: string,
+  token: string,
+  docPath: string,
+  obj: Record<string, unknown>
+): Promise<void> {
+  const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${docPath}`;
+  const res = await fetch(url, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ fields: toFirestoreFields(obj) }),
+  });
+  if (!res.ok) {
+    throw new Error(`Firestore SET ${docPath} failed: ${await res.text()}`);
+  }
+}
+
+export async function firestorePatchDoc(
+  projectId: string,
+  token: string,
+  docPath: string,
+  obj: Record<string, unknown>,
+  updateMaskFields: string[],
+  requireExists = false
+): Promise<void> {
+  const maskParams = updateMaskFields
+    .map((f) => `updateMask.fieldPaths=${encodeURIComponent(f)}`)
+    .join("&");
+  const existsParam = requireExists ? "&currentDocument.exists=true" : "";
+  const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${docPath}?${maskParams}${existsParam}`;
+  const res = await fetch(url, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ fields: toFirestoreFields(obj) }),
+  });
+  if (!res.ok) {
+    throw new Error(`Firestore PATCH ${docPath} failed: ${await res.text()}`);
+  }
+}
+
+export async function firestoreDeleteDoc(
+  projectId: string,
+  token: string,
+  docPath: string
+): Promise<void> {
+  const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${docPath}`;
+  const res = await fetch(url, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 404) return;
+  if (!res.ok) {
+    throw new Error(`Firestore DELETE ${docPath} failed: ${await res.text()}`);
+  }
+}
+
 interface FirebaseJwk extends JsonWebKey {
   kid?: string;
 }

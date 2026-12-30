@@ -36,28 +36,18 @@ service cloud.firestore {
       allow write: if isOwner(userId) || isAdmin();
     }
 
-    // One-time tokens issued by LINE Bot webhook for binding a LINE account
+    // One-time tokens issued by LINE Bot webhook for binding a LINE account.
+    // Created and redeemed exclusively via server-side Admin REST API.
     match /lineBindTokens/{token} {
-      allow get: if isAuthenticated();
-      allow list, create, delete: if isAdmin();
-      allow update: if isAuthenticated()
-        && resource.data.used == false
-        && request.resource.data.used == true
-        && request.resource.data.lineUserId == resource.data.lineUserId
-        && request.resource.data.expiresAt == resource.data.expiresAt;
+      allow read, write: if isAdmin();
     }
 
-    // LINE Bot 1-on-1 user binding & active group state
+    // LINE Bot 1-on-1 user binding & active group state.
+    // Created/updated exclusively by server-side Admin REST API (/api/line-bind & webhook);
+    // owners may read or delete (unbind) their own binding.
     match /lineUsers/{lineUserId} {
-      allow get: if isAdmin() || (isAuthenticated() && resource.data.firebaseUid == request.auth.uid);
-      allow list: if isAdmin();
-      allow create: if isAuthenticated() && request.resource.data.firebaseUid == request.auth.uid;
-      allow update: if isAdmin() || (
-        isAuthenticated()
-        && resource.data.firebaseUid == request.auth.uid
-        && request.resource.data.firebaseUid == request.auth.uid
-      );
-      allow delete: if isAdmin() || (isAuthenticated() && resource.data.firebaseUid == request.auth.uid);
+      allow get, delete: if isAdmin() || (isAuthenticated() && resource.data.firebaseUid == request.auth.uid);
+      allow list, create, update: if isAdmin();
     }
 
     // Currency settings validation. Codes are free-form, max 4 characters —
