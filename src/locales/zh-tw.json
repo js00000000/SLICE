@@ -222,10 +222,6 @@
     "error_group_not_found": "找不到此群組。",
     "error_not_member": "您尚未在此群組中認領成員身分。",
     "error_load_failed": "讀取群組資料失敗，請重試。",
-    "saved_title": "已成功新增支出！",
-    "saved_hint": "您可以關閉此分頁並返回 LINE 聊天室。",
-    "add_another": "再記一筆",
-    "view_expenses": "查看群組明細",
     "view_group": "前往群組"
   },
   "balances": {

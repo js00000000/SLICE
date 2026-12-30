@@ -93,7 +93,7 @@ export function LineExpensePage() {
     if (!groupId || !currentMemberId) return;
     try {
       await firebaseService.addExpense(groupId, currentMemberId, data);
-      toast.success(t('expenses.add_success') || t('line_expense.saved_title'));
+      toast.success(t('expenses.added'));
       navigate(`/group/${groupId}/expenses`, { replace: true });
     } catch (err) {
       console.error('Failed to save expense from LINE form:', err);

@@ -222,10 +222,6 @@
     "error_group_not_found": "This group could not be found.",
     "error_not_member": "You have not claimed a member in this group yet.",
     "error_load_failed": "Failed to load group details. Please try again.",
-    "saved_title": "Expense Added!",
-    "saved_hint": "You can close this browser tab and return to LINE.",
-    "add_another": "Add Another Expense",
-    "view_expenses": "View Group Expenses",
     "view_group": "Open Group"
   },
   "balances": {
