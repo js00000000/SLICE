@@ -27,6 +27,7 @@ import { AboutPage } from './pages/AboutPage';
 import { GuidePage } from './pages/GuidePage';
 import { GroupBindPage } from './pages/GroupBindPage';
 import { LineBindPage } from './pages/LineBindPage';
+import { LineExpensePage } from './pages/LineExpensePage';
 import { COMPARE_SLUGS } from './data/compareData';
 import { GUIDE_SLUGS } from './data/guideData';
 
@@ -56,6 +57,7 @@ const isValidRoute = (pathname: string): boolean => {
   if (pathname === '/privacy' || pathname === '/terms') return true;
   if (pathname === '/group-bind') return true;
   if (pathname === '/line-bind') return true;
+  if (pathname === '/line-expense') return true;
   if (getCompareSlug(pathname)) return true;
   if (pathname === '/about') return true;
   if (getGuideSlug(pathname)) return true;
@@ -323,6 +325,7 @@ export default function App() {
             <Route path="/join/:joinId" element={<JoinGroupPage />} />
             <Route path="/group-bind" element={<GroupBindPage />} />
             <Route path="/line-bind" element={<LineBindPage />} />
+            <Route path="/line-expense" element={<LineExpensePage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

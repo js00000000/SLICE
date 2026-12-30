@@ -215,6 +215,19 @@
     "error_invalid": "無效的綁定連結，請在 LINE 機器人私訊中重新取得連結。",
     "go_home": "返回首頁"
   },
+  "line_expense": {
+    "title": "快速記帳",
+    "error_title": "無法開啟記帳表單",
+    "error_missing_group": "未指定群組，請先在 LINE 機器人中選擇要記帳的群組。",
+    "error_group_not_found": "找不到此群組。",
+    "error_not_member": "您尚未在此群組中認領成員身分。",
+    "error_load_failed": "讀取群組資料失敗，請重試。",
+    "saved_title": "已成功新增支出！",
+    "saved_hint": "您可以關閉此分頁並返回 LINE 聊天室。",
+    "add_another": "再記一筆",
+    "view_expenses": "查看群組明細",
+    "view_group": "前往群組"
+  },
   "balances": {
     "title": "結算金額",
     "net_balance": "淨結算",

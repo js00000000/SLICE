@@ -100,7 +100,7 @@ export const onRequestPost: PagesFunction<{
       continue;
     }
 
-    // 4.4 1 對 1 個人私訊 (user)：處理帳號綁定、群組綁定/切換、與記帳流程
+    // 4.4 1 對 1 個人私訊 (user)：處理帳號綁定、群組綁定/切換、與開啟記帳表單
     if (event.source?.type === "user" && event.source.userId && event.replyToken) {
       if (
         (event.type === "message" && event.message?.type === "text") ||
@@ -163,44 +163,11 @@ interface EnvConfig {
   FIREBASE_PRIVATE_KEY?: string;
 }
 
-interface PaymentEntry {
-  memberId: string;
-  amount: number;
-}
-
-interface DraftExpense {
-  step:
-    | "description"
-    | "amount"
-    | "currency"
-    | "paid_by"
-    | "multi_payer_select"
-    | "multi_payer_amount"
-    | "split_among"
-    | "custom_split_amount"
-    | "confirm";
-  groupId: string;
-  description?: string;
-  amount?: number;
-  currency?: string;
-  isMultiplePayers?: boolean;
-  paidBy?: string;
-  payments?: PaymentEntry[];
-  pendingPayerId?: string;
-  isCustomSplit?: boolean;
-  splitAmong?: string[];
-  splits?: PaymentEntry[];
-  customSplitIndex?: number;
-  updatedAt?: string;
-}
-
 interface GroupDoc {
   id: string;
   name: string;
   createdBy: string;
   settledAt?: unknown;
-  defaultCurrency?: string;
-  currencies?: Array<{ code: string; rate: number }>;
 }
 
 interface MemberDoc {
@@ -247,7 +214,7 @@ async function handlePersonalChatEvent(
       createdAt: new Date(),
     });
 
-    const bindUrl = `${appUrl}/line-bind?token=${token}`;
+    const bindUrl = `${appUrl}/line-bind?token=${token}&openExternalBrowser=1`;
     await replyLineMessages(
       replyToken,
       [
@@ -263,7 +230,6 @@ async function handlePersonalChatEvent(
   }
 
   const activeGroupId = (lineUserDoc.activeGroupId as string | null | undefined) ?? null;
-  const draftExpense = (lineUserDoc.draftExpense as DraftExpense | null | undefined) ?? null;
 
   const text = event.type === "message" ? (event.message?.text || "").trim() : "";
   const postbackParams = event.type === "postback" && event.postback?.data
@@ -271,46 +237,16 @@ async function handlePersonalChatEvent(
     : null;
   const action = postbackParams?.get("action") || "";
 
-  // 2. 全域指令：取消記帳
-  if (action === "cancel_expense" || /^(取消|cancel)$/i.test(text)) {
-    await firestorePatchDoc(projectId, fsToken, `lineUsers/${lineUserId}`, {
-      draftExpense: null,
-      updatedAt: new Date(),
-    }, ["draftExpense", "updatedAt"]);
-
-    const activeInfo = activeGroupId
-      ? await loadGroupAndMember(projectId, fsToken, activeGroupId, firebaseUid)
-      : null;
-
-    await replyLineMessages(
-      replyToken,
-      [
-        {
-          type: "flex",
-          altText: "【SLICE】已取消操作",
-          contents: createPersonalMenuFlex(
-            activeInfo?.group ?? null,
-            activeInfo?.member ?? null,
-            appUrl,
-            "已取消目前操作。"
-          ),
-        },
-      ],
-      env.LINE_CHANNEL_ACCESS_TOKEN
-    );
-    return;
-  }
-
-  // 3. 全域指令：列出 / 切換群組
+  // 2. 列出 / 切換群組
   if (
     action === "list_groups" ||
     /^(切換群組|群組|綁定群組|switch|groups)$/i.test(text)
   ) {
-    await showGroupSelector(projectId, fsToken, lineUserId, firebaseUid, activeGroupId, replyToken, env.LINE_CHANNEL_ACCESS_TOKEN, appUrl);
+    await showGroupSelector(projectId, fsToken, firebaseUid, activeGroupId, replyToken, env.LINE_CHANNEL_ACCESS_TOKEN, appUrl);
     return;
   }
 
-  // 4. Postback：選擇綁定群組
+  // 3. Postback：選擇綁定群組
   if (action === "select_group") {
     const targetGroupId = postbackParams?.get("groupId");
     if (!targetGroupId) {
@@ -349,33 +285,12 @@ async function handlePersonalChatEvent(
     return;
   }
 
-  // 5. 全域指令：顯示主選單
-  if (action === "menu" || /^(選單|菜單|menu|help|說明)$/i.test(text)) {
-    const activeInfo = activeGroupId
-      ? await loadGroupAndMember(projectId, fsToken, activeGroupId, firebaseUid)
-      : null;
-
-    await replyLineMessages(
-      replyToken,
-      [
-        {
-          type: "flex",
-          altText: "【SLICE】個人記帳選單",
-          contents: createPersonalMenuFlex(activeInfo?.group ?? null, activeInfo?.member ?? null, appUrl),
-        },
-      ],
-      env.LINE_CHANNEL_ACCESS_TOKEN
-    );
-    return;
-  }
-
-  // 6. 開始新增支出
+  // 4. 記帳指令：提供直接開啟瀏覽器 ExpenseModal 表單的按鈕
   if (action === "start_expense" || /^(記帳|新增|\+|add)$/i.test(text)) {
     if (!activeGroupId) {
       await showGroupSelector(
         projectId,
         fsToken,
-        lineUserId,
         firebaseUid,
         null,
         replyToken,
@@ -391,7 +306,6 @@ async function handlePersonalChatEvent(
       await showGroupSelector(
         projectId,
         fsToken,
-        lineUserId,
         firebaseUid,
         null,
         replyToken,
@@ -422,20 +336,18 @@ async function handlePersonalChatEvent(
       return;
     }
 
-    const newDraft: DraftExpense = {
-      step: "description",
-      groupId: activeGroupId,
-      updatedAt: new Date().toISOString(),
-    };
-    await saveDraft(projectId, fsToken, lineUserId, newDraft);
-
     await replyLineMessages(
       replyToken,
       [
         {
-          type: "text",
-          text: `📝 記帳群組：【${info.group.name}】\n\n步驟 1/4：請輸入消費項目名稱\n（例如：晚餐、計程車）`,
-          quickReply: { items: [cancelQuickReplyItem()] },
+          type: "flex",
+          altText: `【SLICE】開啟「${info.group.name}」記帳表單`,
+          contents: createPersonalMenuFlex(
+            info.group,
+            info.member,
+            appUrl,
+            `點擊下方「➕ 記一筆支出」即可在瀏覽器開啟完整記帳表單！`
+          ),
         },
       ],
       env.LINE_CHANNEL_ACCESS_TOKEN
@@ -443,30 +355,11 @@ async function handlePersonalChatEvent(
     return;
   }
 
-  // 7. 處理進行中的記帳流程 (ExpenseModal 對話狀態機)
-  if (draftExpense) {
-    await handleDraftExpenseStep(
-      draftExpense,
-      text,
-      action,
-      postbackParams,
-      projectId,
-      fsToken,
-      lineUserId,
-      firebaseUid,
-      replyToken,
-      env.LINE_CHANNEL_ACCESS_TOKEN,
-      appUrl
-    );
-    return;
-  }
-
-  // 8. 預設回覆：若尚未綁定群組則引導選擇群組，否則顯示個人主選單
+  // 5. 預設回覆：若尚未綁定群組則引導選擇群組，否則顯示個人主選單（含一鍵開啟表單按鈕）
   if (!activeGroupId) {
     await showGroupSelector(
       projectId,
       fsToken,
-      lineUserId,
       firebaseUid,
       null,
       replyToken,
@@ -489,572 +382,6 @@ async function handlePersonalChatEvent(
     ],
     env.LINE_CHANNEL_ACCESS_TOKEN
   );
-}
-
-// ============================================================================
-// Conversational Expense Flow (mirrors ExpenseModal.tsx)
-// ============================================================================
-
-async function handleDraftExpenseStep(
-  draft: DraftExpense,
-  text: string,
-  action: string,
-  postbackParams: URLSearchParams | null,
-  projectId: string,
-  fsToken: string,
-  lineUserId: string,
-  firebaseUid: string,
-  replyToken: string,
-  channelAccessToken: string,
-  appUrl: string
-): Promise<void> {
-  const info = await loadGroupAndMember(projectId, fsToken, draft.groupId, firebaseUid);
-  if (!info || !info.member) {
-    await saveDraft(projectId, fsToken, lineUserId, null);
-    await replyText(replyToken, "找不到綁定的群組或成員資料，已重設記帳流程，請重新選擇群組。", channelAccessToken);
-    return;
-  }
-
-  if (info.group.settledAt) {
-    await saveDraft(projectId, fsToken, lineUserId, null);
-    await replyText(replyToken, `「${info.group.name}」已結算鎖定，無法新增支出。`, channelAccessToken);
-    return;
-  }
-
-  const { group, members, member: currentMember } = info;
-  const defaultCurrency = group.defaultCurrency || "TWD";
-  const groupCurrencies =
-    group.currencies && group.currencies.length > 0
-      ? group.currencies
-      : [{ code: defaultCurrency, rate: 1 }];
-
-  // Step 1: Description
-  if (draft.step === "description") {
-    if (!text) {
-      await replyLineMessages(
-        replyToken,
-        [
-          {
-            type: "text",
-            text: "請輸入文字作為消費項目名稱（例如：晚餐、咖啡）：",
-            quickReply: { items: [cancelQuickReplyItem()] },
-          },
-        ],
-        channelAccessToken
-      );
-      return;
-    }
-    const trimmed = text.slice(0, 100);
-    const nextDraft: DraftExpense = {
-      ...draft,
-      step: "amount",
-      description: trimmed,
-      updatedAt: new Date().toISOString(),
-    };
-    await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-
-    await replyLineMessages(
-      replyToken,
-      [
-        {
-          type: "text",
-          text: `✅ 項目：${trimmed}\n\n步驟 2/4：請輸入消費金額（數字）：`,
-          quickReply: { items: [cancelQuickReplyItem()] },
-        },
-      ],
-      channelAccessToken
-    );
-    return;
-  }
-
-  // Step 2: Amount
-  if (draft.step === "amount") {
-    const parsedAmount = parseFloat(text.replace(/,/g, ""));
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-      await replyLineMessages(
-        replyToken,
-        [
-          {
-            type: "text",
-            text: "請輸入大於 0 的有效數字金額（例如：350 或 12.5）：",
-            quickReply: { items: [cancelQuickReplyItem()] },
-          },
-        ],
-        channelAccessToken
-      );
-      return;
-    }
-
-    if (groupCurrencies.length > 1) {
-      const nextDraft: DraftExpense = {
-        ...draft,
-        step: "currency",
-        amount: parsedAmount,
-        updatedAt: new Date().toISOString(),
-      };
-      await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-
-      await replyLineMessages(
-        replyToken,
-        [
-          {
-            type: "text",
-            text: `✅ 金額：${parsedAmount}\n\n請選擇這筆消費的幣別：`,
-            quickReply: {
-              items: [
-                ...groupCurrencies.slice(0, 12).map((c) => ({
-                  type: "action",
-                  action: {
-                    type: "postback",
-                    label: c.code === defaultCurrency ? `${c.code} (預設)` : c.code,
-                    data: `action=set_currency&code=${encodeURIComponent(c.code)}`,
-                    displayText: c.code,
-                  },
-                })),
-                cancelQuickReplyItem(),
-              ],
-            },
-          },
-        ],
-        channelAccessToken
-      );
-      return;
-    }
-
-    const nextDraft: DraftExpense = {
-      ...draft,
-      step: "paid_by",
-      amount: parsedAmount,
-      currency: defaultCurrency,
-      updatedAt: new Date().toISOString(),
-    };
-    await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-    await replyPaidByFlex(replyToken, nextDraft, members, currentMember, channelAccessToken);
-    return;
-  }
-
-  // Step 2b: Currency (when multi-currency)
-  if (draft.step === "currency") {
-    const code = action === "set_currency" ? postbackParams?.get("code") || "" : text;
-    const matched = groupCurrencies.find((c) => c.code.toLowerCase() === code.toLowerCase());
-    if (!matched) {
-      await replyLineMessages(
-        replyToken,
-        [
-          {
-            type: "text",
-            text: `請選擇群組支援的幣別（${groupCurrencies.map((c) => c.code).join("、")}）：`,
-            quickReply: {
-              items: [
-                ...groupCurrencies.slice(0, 12).map((c) => ({
-                  type: "action",
-                  action: {
-                    type: "postback",
-                    label: c.code,
-                    data: `action=set_currency&code=${encodeURIComponent(c.code)}`,
-                    displayText: c.code,
-                  },
-                })),
-                cancelQuickReplyItem(),
-              ],
-            },
-          },
-        ],
-        channelAccessToken
-      );
-      return;
-    }
-
-    const nextDraft: DraftExpense = {
-      ...draft,
-      step: "paid_by",
-      currency: matched.code,
-      updatedAt: new Date().toISOString(),
-    };
-    await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-    await replyPaidByFlex(replyToken, nextDraft, members, currentMember, channelAccessToken);
-    return;
-  }
-
-  // Step 3: Paid By (Single or Multiple)
-  if (draft.step === "paid_by") {
-    if (action === "set_payer") {
-      const memberId = postbackParams?.get("memberId");
-      if (!memberId || !members.some((m) => m.id === memberId)) {
-        await replyPaidByFlex(replyToken, draft, members, currentMember, channelAccessToken);
-        return;
-      }
-      const nextDraft: DraftExpense = {
-        ...draft,
-        step: "split_among",
-        isMultiplePayers: false,
-        paidBy: memberId,
-        payments: [{ memberId, amount: draft.amount! }],
-        splitAmong: [],
-        updatedAt: new Date().toISOString(),
-      };
-      await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-      await replySplitAmongFlex(replyToken, nextDraft, members, channelAccessToken);
-      return;
-    }
-
-    if (action === "start_multi_payer" && members.length >= 2) {
-      const nextDraft: DraftExpense = {
-        ...draft,
-        step: "multi_payer_select",
-        isMultiplePayers: true,
-        payments: [],
-        updatedAt: new Date().toISOString(),
-      };
-      await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-      await replyMultiPayerSelectFlex(replyToken, nextDraft, members, channelAccessToken);
-      return;
-    }
-
-    await replyPaidByFlex(replyToken, draft, members, currentMember, channelAccessToken);
-    return;
-  }
-
-  // Step 3b: Multi-payer member selection
-  if (draft.step === "multi_payer_select") {
-    if (action === "pick_multi_payer") {
-      const memberId = postbackParams?.get("memberId") || "";
-      const picked = members.find((m) => m.id === memberId);
-      if (!picked) {
-        await replyMultiPayerSelectFlex(replyToken, draft, members, channelAccessToken);
-        return;
-      }
-      const totalPaid = (draft.payments || []).reduce((s, p) => s + p.amount, 0);
-      const remaining = Math.max(0, +(draft.amount! - totalPaid).toFixed(2));
-      const nextDraft: DraftExpense = {
-        ...draft,
-        step: "multi_payer_amount",
-        pendingPayerId: memberId,
-        updatedAt: new Date().toISOString(),
-      };
-      await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-      await replyLineMessages(
-        replyToken,
-        [
-          {
-            type: "text",
-            text: `請輸入「${picked.name}」先墊付的金額：\n（總金額 ${draft.amount} ${draft.currency}，尚餘 ${remaining}）`,
-            quickReply: {
-              items: [
-                ...(remaining > 0
-                  ? [{
-                      type: "action",
-                      action: {
-                        type: "message",
-                        label: `填入剩餘 (${remaining})`.slice(0, 20),
-                        text: String(remaining),
-                      },
-                    }]
-                  : []),
-                cancelQuickReplyItem(),
-              ],
-            },
-          },
-        ],
-        channelAccessToken
-      );
-      return;
-    }
-
-    if (action === "multi_payer_done") {
-      const payments = (draft.payments || []).filter((p) => p.amount > 0);
-      const totalPaid = payments.reduce((s, p) => s + p.amount, 0);
-      if (payments.length > 0 && Math.abs(totalPaid - draft.amount!) < 0.01) {
-        const nextDraft: DraftExpense = {
-          ...draft,
-          step: "split_among",
-          paidBy: payments[0].memberId,
-          payments,
-          splitAmong: [],
-          updatedAt: new Date().toISOString(),
-        };
-        await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-        await replySplitAmongFlex(replyToken, nextDraft, members, channelAccessToken);
-        return;
-      }
-    }
-
-    await replyMultiPayerSelectFlex(replyToken, draft, members, channelAccessToken);
-    return;
-  }
-
-  // Step 3c: Multi-payer amount input
-  if (draft.step === "multi_payer_amount") {
-    const val = parseFloat(text.replace(/,/g, ""));
-    if (!Number.isFinite(val) || val < 0) {
-      await replyLineMessages(
-        replyToken,
-        [
-          {
-            type: "text",
-            text: "請輸入有效的數字金額（大於等於 0）：",
-            quickReply: { items: [cancelQuickReplyItem()] },
-          },
-        ],
-        channelAccessToken
-      );
-      return;
-    }
-
-    const existing = draft.payments || [];
-    const filtered = existing.filter((p) => p.memberId !== draft.pendingPayerId);
-    const updatedPayments = val > 0 && draft.pendingPayerId
-      ? [...filtered, { memberId: draft.pendingPayerId, amount: val }]
-      : filtered;
-
-    const totalPaid = updatedPayments.reduce((s, p) => s + p.amount, 0);
-    if (updatedPayments.length > 0 && Math.abs(totalPaid - draft.amount!) < 0.01) {
-      const nextDraft: DraftExpense = {
-        ...draft,
-        step: "split_among",
-        paidBy: updatedPayments[0].memberId,
-        payments: updatedPayments,
-        pendingPayerId: undefined,
-        splitAmong: [],
-        updatedAt: new Date().toISOString(),
-      };
-      await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-      await replySplitAmongFlex(replyToken, nextDraft, members, channelAccessToken);
-      return;
-    }
-
-    const nextDraft: DraftExpense = {
-      ...draft,
-      step: "multi_payer_select",
-      payments: updatedPayments,
-      pendingPayerId: undefined,
-      updatedAt: new Date().toISOString(),
-    };
-    await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-    await replyMultiPayerSelectFlex(replyToken, nextDraft, members, channelAccessToken);
-    return;
-  }
-
-  // Step 4: Split Among (Equal or Custom)
-  if (draft.step === "split_among") {
-    if (action === "split_all") {
-      const allIds = members.map((m) => m.id);
-      const splits = calculateEvenSplit(draft.amount!, allIds);
-      const nextDraft: DraftExpense = {
-        ...draft,
-        step: "confirm",
-        isCustomSplit: false,
-        splitAmong: allIds,
-        splits,
-        updatedAt: new Date().toISOString(),
-      };
-      await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-      await replyConfirmExpenseFlex(replyToken, nextDraft, group, members, channelAccessToken);
-      return;
-    }
-
-    if (action === "toggle_split") {
-      const memberId = postbackParams?.get("memberId") || "";
-      if (members.some((m) => m.id === memberId)) {
-        const current = draft.splitAmong || [];
-        const updated = current.includes(memberId)
-          ? current.filter((id) => id !== memberId)
-          : [...current, memberId];
-        const nextDraft: DraftExpense = {
-          ...draft,
-          splitAmong: updated,
-          updatedAt: new Date().toISOString(),
-        };
-        await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-        await replySplitAmongFlex(replyToken, nextDraft, members, channelAccessToken);
-        return;
-      }
-    }
-
-    if (action === "split_next") {
-      const selected = draft.splitAmong || [];
-      if (selected.length === 0) {
-        await replySplitAmongFlex(replyToken, draft, members, channelAccessToken, "⚠️ 請至少選擇一位分帳成員");
-        return;
-      }
-      const splits = calculateEvenSplit(draft.amount!, selected);
-      const nextDraft: DraftExpense = {
-        ...draft,
-        step: "confirm",
-        isCustomSplit: false,
-        splits,
-        updatedAt: new Date().toISOString(),
-      };
-      await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-      await replyConfirmExpenseFlex(replyToken, nextDraft, group, members, channelAccessToken);
-      return;
-    }
-
-    if (action === "start_custom_split") {
-      const nextDraft: DraftExpense = {
-        ...draft,
-        step: "custom_split_amount",
-        isCustomSplit: true,
-        splits: [],
-        customSplitIndex: 0,
-        updatedAt: new Date().toISOString(),
-      };
-      await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-      await promptCustomSplitMember(replyToken, nextDraft, members, channelAccessToken);
-      return;
-    }
-
-    await replySplitAmongFlex(replyToken, draft, members, channelAccessToken);
-    return;
-  }
-
-  // Step 4b: Custom Split sequential input
-  if (draft.step === "custom_split_amount") {
-    if (action === "restart_custom_split") {
-      const nextDraft: DraftExpense = {
-        ...draft,
-        splits: [],
-        customSplitIndex: 0,
-        updatedAt: new Date().toISOString(),
-      };
-      await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-      await promptCustomSplitMember(replyToken, nextDraft, members, channelAccessToken);
-      return;
-    }
-    if (action === "switch_to_equal_split") {
-      const nextDraft: DraftExpense = {
-        ...draft,
-        step: "split_among",
-        isCustomSplit: false,
-        splits: [],
-        splitAmong: [],
-        updatedAt: new Date().toISOString(),
-      };
-      await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-      await replySplitAmongFlex(replyToken, nextDraft, members, channelAccessToken);
-      return;
-    }
-
-    const val = parseFloat(text.replace(/,/g, ""));
-    if (!Number.isFinite(val) || val < 0) {
-      await replyLineMessages(
-        replyToken,
-        [
-          {
-            type: "text",
-            text: "請輸入有效的數字金額（大於等於 0，不參與分帳請輸入 0）：",
-            quickReply: { items: [cancelQuickReplyItem()] },
-          },
-        ],
-        channelAccessToken
-      );
-      return;
-    }
-
-    const idx = draft.customSplitIndex ?? 0;
-    const targetMember = members[idx];
-    const currentSplits = (draft.splits || []).filter((s) => s.memberId !== targetMember.id);
-    if (val > 0) {
-      currentSplits.push({ memberId: targetMember.id, amount: val });
-    }
-
-    const nextIdx = idx + 1;
-    if (nextIdx < members.length) {
-      const nextDraft: DraftExpense = {
-        ...draft,
-        splits: currentSplits,
-        customSplitIndex: nextIdx,
-        updatedAt: new Date().toISOString(),
-      };
-      await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-      await promptCustomSplitMember(replyToken, nextDraft, members, channelAccessToken);
-      return;
-    }
-
-    // All members entered — validate total matches amount
-    const totalSplit = currentSplits.reduce((s, item) => s + item.amount, 0);
-    if (currentSplits.length === 0 || Math.abs(totalSplit - draft.amount!) >= 0.01) {
-      const diff = (draft.amount! - totalSplit).toFixed(2);
-      await replyLineMessages(
-        replyToken,
-        [
-          {
-            type: "text",
-            text: `⚠️ 自訂分帳總和 (${totalSplit.toFixed(2)}) 與消費金額 (${draft.amount}) 不符（差額 ${diff}）。`,
-            quickReply: {
-              items: [
-                {
-                  type: "action",
-                  action: {
-                    type: "postback",
-                    label: "🔄 重新輸入自訂金額",
-                    data: "action=restart_custom_split",
-                  },
-                },
-                {
-                  type: "action",
-                  action: {
-                    type: "postback",
-                    label: "✅ 改用平分",
-                    data: "action=switch_to_equal_split",
-                  },
-                },
-                cancelQuickReplyItem(),
-              ],
-            },
-          },
-        ],
-        channelAccessToken
-      );
-      return;
-    }
-
-    const nextDraft: DraftExpense = {
-      ...draft,
-      step: "confirm",
-      splits: currentSplits,
-      splitAmong: currentSplits.map((s) => s.memberId),
-      updatedAt: new Date().toISOString(),
-    };
-    await saveDraft(projectId, fsToken, lineUserId, nextDraft);
-    await replyConfirmExpenseFlex(replyToken, nextDraft, group, members, channelAccessToken);
-    return;
-  }
-
-  // Step 5: Confirm & Save Expense
-  if (draft.step === "confirm") {
-    if (action === "confirm_expense") {
-      const expensePayload = {
-        description: draft.description!,
-        amount: draft.amount!,
-        currency: draft.currency || defaultCurrency,
-        paidBy: draft.paidBy || currentMember.id,
-        payments: draft.payments || [{ memberId: draft.paidBy || currentMember.id, amount: draft.amount! }],
-        splitAmong: draft.splitAmong || [],
-        splits: draft.splits || calculateEvenSplit(draft.amount!, draft.splitAmong || []),
-        createdBy: currentMember.id,
-        createdAt: new Date(),
-      };
-
-      await firestoreAddDoc(projectId, fsToken, `groups/${group.id}/expenses`, expensePayload);
-      await saveDraft(projectId, fsToken, lineUserId, null);
-
-      await replyLineMessages(
-        replyToken,
-        [
-          {
-            type: "flex",
-            altText: `【SLICE】已新增支出：${expensePayload.description} ${expensePayload.amount}`,
-            contents: createExpenseSavedFlex(draft, group, members, appUrl),
-          },
-        ],
-        channelAccessToken
-      );
-      return;
-    }
-
-    await replyConfirmExpenseFlex(replyToken, draft, group, members, channelAccessToken);
-  }
 }
 
 // ============================================================================
@@ -1084,8 +411,6 @@ async function loadGroupAndMember(
     name: (groupData.name as string) || "SLICE Group",
     createdBy: (groupData.createdBy as string) || "",
     settledAt: groupData.settledAt,
-    defaultCurrency: groupData.defaultCurrency as string | undefined,
-    currencies: groupData.currencies as Array<{ code: string; rate: number }> | undefined,
   };
 
   return { group, members, member: currentMember };
@@ -1094,7 +419,6 @@ async function loadGroupAndMember(
 async function showGroupSelector(
   projectId: string,
   fsToken: string,
-  lineUserId: string,
   firebaseUid: string,
   activeGroupId: string | null,
   replyToken: string,
@@ -1140,19 +464,13 @@ async function showGroupSelector(
       [
         {
           type: "text",
-          text: `您目前還沒有加入任何 SLICE 群組。\n請先前往 SLICE 建立或加入群組後，再回來選擇群組：\n👉 ${appUrl}`,
+          text: `您目前還沒有加入任何 SLICE 群組。\n請先前往 SLICE 建立或加入群組後，再回來選擇群組：\n👉 ${appUrl}?openExternalBrowser=1`,
         },
       ],
       channelAccessToken
     );
     return;
   }
-
-  // Clear any stale draft when switching groups
-  await firestorePatchDoc(projectId, fsToken, `lineUsers/${lineUserId}`, {
-    draftExpense: null,
-    updatedAt: new Date(),
-  }, ["draftExpense", "updatedAt"]);
 
   await replyLineMessages(
     replyToken,
@@ -1167,45 +485,9 @@ async function showGroupSelector(
   );
 }
 
-async function saveDraft(
-  projectId: string,
-  fsToken: string,
-  lineUserId: string,
-  draft: DraftExpense | null
-): Promise<void> {
-  await firestorePatchDoc(projectId, fsToken, `lineUsers/${lineUserId}`, {
-    draftExpense: draft,
-    updatedAt: new Date(),
-  }, ["draftExpense", "updatedAt"]);
-}
-
-function calculateEvenSplit(amount: number, splitAmong: string[]): PaymentEntry[] {
-  const count = splitAmong.length;
-  if (count === 0) return [];
-  const totalCents = Math.round(amount * 100);
-  const baseCents = Math.floor(totalCents / count);
-  const remainderCents = totalCents % count;
-  return splitAmong.map((memberId, index) => ({
-    memberId,
-    amount: (baseCents + (index < remainderCents ? 1 : 0)) / 100,
-  }));
-}
-
 // ============================================================================
-// Flex Message Builders & Prompts
+// Flex Message Builders
 // ============================================================================
-
-function cancelQuickReplyItem() {
-  return {
-    type: "action",
-    action: {
-      type: "postback",
-      label: "❌ 取消記帳",
-      data: "action=cancel_expense",
-      displayText: "取消",
-    },
-  };
-}
 
 function createAccountBindFlexMessage(bindUrl: string) {
   return {
@@ -1319,17 +601,16 @@ function createPersonalMenuFlex(
   }
 
   const footerButtons: Record<string, unknown>[] = [];
-  if (activeGroup) {
+  if (activeGroup && !activeGroup.settledAt) {
     footerButtons.push({
       type: "button",
       style: "primary",
       color: "#FF6B35",
       height: "sm",
       action: {
-        type: "postback",
+        type: "uri",
         label: "➕ 記一筆支出",
-        data: "action=start_expense",
-        displayText: "記帳",
+        uri: `${appUrl}/line-expense?groupId=${encodeURIComponent(activeGroup.id)}&openExternalBrowser=1`,
       },
     });
   }
@@ -1351,7 +632,9 @@ function createPersonalMenuFlex(
     action: {
       type: "uri",
       label: "開啟 SLICE 網頁版",
-      uri: activeGroup ? `${appUrl}/group/${activeGroup.id}` : appUrl,
+      uri: activeGroup
+        ? `${appUrl}/group/${encodeURIComponent(activeGroup.id)}?openExternalBrowser=1`
+        : `${appUrl}?openExternalBrowser=1`,
     },
   });
 
@@ -1444,574 +727,6 @@ function createGroupSelectorFlex(groups: GroupDoc[], activeGroupId: string | nul
       layout: "vertical",
       spacing: "sm",
       contents: buttons,
-    },
-  };
-}
-
-async function replyPaidByFlex(
-  replyToken: string,
-  draft: DraftExpense,
-  members: MemberDoc[],
-  currentMember: MemberDoc,
-  channelAccessToken: string
-): Promise<void> {
-  // Put currentMember first
-  const ordered = [
-    currentMember,
-    ...members.filter((m) => m.id !== currentMember.id),
-  ].slice(0, 10);
-
-  const buttons: Record<string, unknown>[] = ordered.map((m) => ({
-    type: "button",
-    style: m.id === currentMember.id ? "primary" : "secondary",
-    color: m.id === currentMember.id ? "#FF6B35" : undefined,
-    height: "sm",
-    action: {
-      type: "postback",
-      label: (m.id === currentMember.id ? `${m.name} (我)` : m.name).slice(0, 20),
-      data: `action=set_payer&memberId=${encodeURIComponent(m.id)}`,
-      displayText: `付款人：${m.name}`,
-    },
-  }));
-
-  if (members.length >= 2) {
-    buttons.push({
-      type: "button",
-      style: "link",
-      height: "sm",
-      action: {
-        type: "postback",
-        label: "👥 多人付款",
-        data: "action=start_multi_payer",
-        displayText: "多人付款",
-      },
-    });
-  }
-
-  buttons.push({
-    type: "button",
-    style: "link",
-    color: "#888888",
-    height: "sm",
-    action: {
-      type: "postback",
-      label: "❌ 取消",
-      data: "action=cancel_expense",
-      displayText: "取消",
-    },
-  });
-
-  await replyLineMessages(
-    replyToken,
-    [
-      {
-        type: "flex",
-        altText: "步驟 3/4：請選擇付款人",
-        contents: {
-          type: "bubble",
-          size: "mega",
-          header: {
-            type: "box",
-            layout: "vertical",
-            backgroundColor: "#1A1A2E",
-            contents: [
-              {
-                type: "text",
-                text: "步驟 3/4：誰付的錢？",
-                weight: "bold",
-                color: "#FFFFFF",
-                size: "md",
-              },
-            ],
-          },
-          body: {
-            type: "box",
-            layout: "vertical",
-            spacing: "xs",
-            contents: [
-              {
-                type: "text",
-                text: `${draft.description} • ${draft.amount} ${draft.currency}`,
-                size: "sm",
-                weight: "bold",
-                color: "#FF6B35",
-              },
-              {
-                type: "text",
-                text: "請選擇付款人：",
-                size: "sm",
-                color: "#555555",
-              },
-            ],
-          },
-          footer: {
-            type: "box",
-            layout: "vertical",
-            spacing: "xs",
-            contents: buttons,
-          },
-        },
-      },
-    ],
-    channelAccessToken
-  );
-}
-
-async function replyMultiPayerSelectFlex(
-  replyToken: string,
-  draft: DraftExpense,
-  members: MemberDoc[],
-  channelAccessToken: string
-): Promise<void> {
-  const payments = draft.payments || [];
-  const totalPaid = payments.reduce((s, p) => s + p.amount, 0);
-  const remaining = +(draft.amount! - totalPaid).toFixed(2);
-
-  const summaryLines = payments.length > 0
-    ? payments.map((p) => {
-        const name = members.find((m) => m.id === p.memberId)?.name || p.memberId;
-        return `• ${name}：${p.amount} ${draft.currency}`;
-      }).join("\n")
-    : "尚未輸入任何付款人";
-
-  const buttons: Record<string, unknown>[] = members.slice(0, 9).map((m) => {
-    const existing = payments.find((p) => p.memberId === m.id);
-    const label = existing ? `${m.name} (${existing.amount})` : m.name;
-    return {
-      type: "button",
-      style: "secondary",
-      height: "sm",
-      action: {
-        type: "postback",
-        label: label.slice(0, 20),
-        data: `action=pick_multi_payer&memberId=${encodeURIComponent(m.id)}`,
-        displayText: `設定 ${m.name} 付款金額`,
-      },
-    };
-  });
-
-  if (payments.length > 0 && Math.abs(remaining) < 0.01) {
-    buttons.push({
-      type: "button",
-      style: "primary",
-      color: "#FF6B35",
-      height: "sm",
-      action: {
-        type: "postback",
-        label: "✅ 下一步：選擇分帳成員",
-        data: "action=multi_payer_done",
-        displayText: "下一步",
-      },
-    });
-  }
-
-  buttons.push({
-    type: "button",
-    style: "link",
-    color: "#888888",
-    height: "sm",
-    action: {
-      type: "postback",
-      label: "❌ 取消",
-      data: "action=cancel_expense",
-      displayText: "取消",
-    },
-  });
-
-  await replyLineMessages(
-    replyToken,
-    [
-      {
-        type: "flex",
-        altText: "多人付款設定",
-        contents: {
-          type: "bubble",
-          size: "mega",
-          header: {
-            type: "box",
-            layout: "vertical",
-            backgroundColor: "#1A1A2E",
-            contents: [
-              {
-                type: "text",
-                text: "👥 多人付款設定",
-                weight: "bold",
-                color: "#FFFFFF",
-                size: "md",
-              },
-            ],
-          },
-          body: {
-            type: "box",
-            layout: "vertical",
-            spacing: "sm",
-            contents: [
-              {
-                type: "text",
-                text: `總金額：${draft.amount} ${draft.currency}`,
-                size: "sm",
-                weight: "bold",
-                color: "#1A1A2E",
-              },
-              {
-                type: "text",
-                text: summaryLines,
-                size: "xs",
-                color: "#555555",
-                wrap: true,
-              },
-              {
-                type: "text",
-                text: remaining === 0 ? "✅ 金額已吻合！" : `尚餘差額：${remaining} ${draft.currency}`,
-                size: "xs",
-                weight: "bold",
-                color: remaining === 0 ? "#0A7A4A" : "#FF6B35",
-              },
-            ],
-          },
-          footer: {
-            type: "box",
-            layout: "vertical",
-            spacing: "xs",
-            contents: buttons,
-          },
-        },
-      },
-    ],
-    channelAccessToken
-  );
-}
-
-async function replySplitAmongFlex(
-  replyToken: string,
-  draft: DraftExpense,
-  members: MemberDoc[],
-  channelAccessToken: string,
-  warningText?: string
-): Promise<void> {
-  const selected = draft.splitAmong || [];
-  const buttons: Record<string, unknown>[] = [
-    {
-      type: "button",
-      style: "primary",
-      color: "#FF6B35",
-      height: "sm",
-      action: {
-        type: "postback",
-        label: `✅ 全體平分 (${members.length}人)`,
-        data: "action=split_all",
-        displayText: "全體平分",
-      },
-    },
-    ...members.slice(0, 8).map((m) => {
-      const isChecked = selected.includes(m.id);
-      return {
-        type: "button",
-        style: isChecked ? "primary" : "secondary",
-        color: isChecked ? "#1A1A2E" : undefined,
-        height: "sm",
-        action: {
-          type: "postback",
-          label: `${isChecked ? "☑ " : "☐ "}${m.name}`.slice(0, 20),
-          data: `action=toggle_split&memberId=${encodeURIComponent(m.id)}`,
-        },
-      };
-    }),
-  ];
-
-  if (selected.length > 0) {
-    buttons.push({
-      type: "button",
-      style: "primary",
-      color: "#0A7A4A",
-      height: "sm",
-      action: {
-        type: "postback",
-        label: `➡️ 下一步 (已選 ${selected.length} 人)`,
-        data: "action=split_next",
-        displayText: "下一步",
-      },
-    });
-  }
-
-  buttons.push({
-    type: "button",
-    style: "link",
-    height: "sm",
-    action: {
-      type: "postback",
-      label: "✏️ 自訂分帳金額",
-      data: "action=start_custom_split",
-      displayText: "自訂分帳金額",
-    },
-  });
-
-  buttons.push({
-    type: "button",
-    style: "link",
-    color: "#888888",
-    height: "sm",
-    action: {
-      type: "postback",
-      label: "❌ 取消",
-      data: "action=cancel_expense",
-      displayText: "取消",
-    },
-  });
-
-  await replyLineMessages(
-    replyToken,
-    [
-      {
-        type: "flex",
-        altText: "步驟 4/4：請選擇分帳成員",
-        contents: {
-          type: "bubble",
-          size: "mega",
-          header: {
-            type: "box",
-            layout: "vertical",
-            backgroundColor: "#1A1A2E",
-            contents: [
-              {
-                type: "text",
-                text: "步驟 4/4：與誰分帳？",
-                weight: "bold",
-                color: "#FFFFFF",
-                size: "md",
-              },
-            ],
-          },
-          body: {
-            type: "box",
-            layout: "vertical",
-            spacing: "xs",
-            contents: [
-              {
-                type: "text",
-                text: `${draft.description} • ${draft.amount} ${draft.currency}`,
-                size: "sm",
-                weight: "bold",
-                color: "#FF6B35",
-              },
-              {
-                type: "text",
-                text: warningText || "請點選要參與平分的成員後按「下一步」，或直接「全體平分」：",
-                size: "xs",
-                color: warningText ? "#D32F2F" : "#555555",
-                wrap: true,
-              },
-            ],
-          },
-          footer: {
-            type: "box",
-            layout: "vertical",
-            spacing: "xs",
-            contents: buttons,
-          },
-        },
-      },
-    ],
-    channelAccessToken
-  );
-}
-
-async function promptCustomSplitMember(
-  replyToken: string,
-  draft: DraftExpense,
-  members: MemberDoc[],
-  channelAccessToken: string
-): Promise<void> {
-  const idx = draft.customSplitIndex ?? 0;
-  const member = members[idx];
-  const totalSoFar = (draft.splits || []).reduce((s, item) => s + item.amount, 0);
-  const remaining = Math.max(0, +(draft.amount! - totalSoFar).toFixed(2));
-
-  await replyLineMessages(
-    replyToken,
-    [
-      {
-        type: "text",
-        text: `✏️ 自訂分帳 (${idx + 1}/${members.length})\n請輸入「${member.name}」應分攤的金額：\n（總金額 ${draft.amount} ${draft.currency}，尚餘 ${remaining}）`,
-        quickReply: {
-          items: [
-            {
-              type: "action",
-              action: {
-                type: "message",
-                label: "0 (不分攤)",
-                text: "0",
-              },
-            },
-            ...(remaining > 0
-              ? [{
-                  type: "action",
-                  action: {
-                    type: "message",
-                    label: `填入剩餘 (${remaining})`.slice(0, 20),
-                    text: String(remaining),
-                  },
-                }]
-              : []),
-            cancelQuickReplyItem(),
-          ],
-        },
-      },
-    ],
-    channelAccessToken
-  );
-}
-
-async function replyConfirmExpenseFlex(
-  replyToken: string,
-  draft: DraftExpense,
-  group: GroupDoc,
-  members: MemberDoc[],
-  channelAccessToken: string
-): Promise<void> {
-  const memberName = (id: string) => members.find((m) => m.id === id)?.name || id;
-  const payerText = (draft.payments || [])
-    .map((p) => `${memberName(p.memberId)} (${p.amount})`)
-    .join("、");
-  const splitText = (draft.splits || [])
-    .map((s) => `${memberName(s.memberId)} (${s.amount})`)
-    .join("、");
-
-  await replyLineMessages(
-    replyToken,
-    [
-      {
-        type: "flex",
-        altText: `確認新增支出：${draft.description} ${draft.amount} ${draft.currency}`,
-        contents: {
-          type: "bubble",
-          size: "mega",
-          header: {
-            type: "box",
-            layout: "vertical",
-            backgroundColor: "#FF6B35",
-            contents: [
-              {
-                type: "text",
-                text: "確認支出明細",
-                weight: "bold",
-                color: "#FFFFFF",
-                size: "lg",
-              },
-            ],
-          },
-          body: {
-            type: "box",
-            layout: "vertical",
-            spacing: "sm",
-            contents: [
-              { type: "text", text: `群組：${group.name}`, size: "xs", color: "#888888" },
-              { type: "text", text: draft.description || "", size: "lg", weight: "bold", color: "#1A1A2E", wrap: true },
-              { type: "text", text: `${draft.amount} ${draft.currency}`, size: "xl", weight: "bold", color: "#FF6B35" },
-              { type: "separator", margin: "md" },
-              { type: "text", text: `付款人：${payerText}`, size: "xs", color: "#555555", wrap: true, margin: "md" },
-              { type: "text", text: `分帳：${splitText}`, size: "xs", color: "#555555", wrap: true },
-            ],
-          },
-          footer: {
-            type: "box",
-            layout: "vertical",
-            spacing: "sm",
-            contents: [
-              {
-                type: "button",
-                style: "primary",
-                color: "#0A7A4A",
-                action: {
-                  type: "postback",
-                  label: "✅ 確認新增",
-                  data: "action=confirm_expense",
-                  displayText: "確認新增",
-                },
-              },
-              {
-                type: "button",
-                style: "secondary",
-                action: {
-                  type: "postback",
-                  label: "❌ 取消",
-                  data: "action=cancel_expense",
-                  displayText: "取消",
-                },
-              },
-            ],
-          },
-        },
-      },
-    ],
-    channelAccessToken
-  );
-}
-
-function createExpenseSavedFlex(
-  draft: DraftExpense,
-  group: GroupDoc,
-  members: MemberDoc[],
-  appUrl: string
-) {
-  const memberName = (id: string) => members.find((m) => m.id === id)?.name || id;
-  const payerText = (draft.payments || []).map((p) => memberName(p.memberId)).join("、");
-
-  return {
-    type: "bubble",
-    size: "mega",
-    header: {
-      type: "box",
-      layout: "vertical",
-      backgroundColor: "#0A7A4A",
-      contents: [
-        {
-          type: "text",
-          text: "✅ 已成功記帳！",
-          weight: "bold",
-          color: "#FFFFFF",
-          size: "lg",
-        },
-      ],
-    },
-    body: {
-      type: "box",
-      layout: "vertical",
-      spacing: "sm",
-      contents: [
-        { type: "text", text: `群組：${group.name}`, size: "xs", color: "#888888" },
-        { type: "text", text: `${draft.description} — ${draft.amount} ${draft.currency}`, size: "md", weight: "bold", color: "#1A1A2E", wrap: true },
-        { type: "text", text: `付款人：${payerText}（共 ${(draft.splitAmong || []).length} 人分帳）`, size: "xs", color: "#555555", wrap: true },
-      ],
-    },
-    footer: {
-      type: "box",
-      layout: "vertical",
-      spacing: "sm",
-      contents: [
-        {
-          type: "button",
-          style: "primary",
-          color: "#FF6B35",
-          height: "sm",
-          action: {
-            type: "postback",
-            label: "➕ 再記一筆",
-            data: "action=start_expense",
-            displayText: "記帳",
-          },
-        },
-        {
-          type: "button",
-          style: "link",
-          height: "sm",
-          action: {
-            type: "uri",
-            label: "在 SLICE 查看明細",
-            uri: `${appUrl}/group/${group.id}/expenses`,
-          },
-        },
-      ],
     },
   };
 }
@@ -2330,26 +1045,6 @@ async function firestorePatchDoc(
   });
   if (!res.ok) {
     throw new Error(`Firestore PATCH ${docPath} failed: ${await res.text()}`);
-  }
-}
-
-async function firestoreAddDoc(
-  projectId: string,
-  token: string,
-  collectionPath: string,
-  obj: Record<string, unknown>
-): Promise<void> {
-  const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/${collectionPath}`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ fields: toFirestoreFields(obj) }),
-  });
-  if (!res.ok) {
-    throw new Error(`Firestore ADD ${collectionPath} failed: ${await res.text()}`);
   }
 }
 
