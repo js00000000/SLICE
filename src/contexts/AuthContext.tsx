@@ -267,7 +267,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // 4. Delete user document
+      // 4. Delete LINE Bot binding if present
+      if (userData.lineUserId) {
+        try {
+          await deleteDoc(doc(db, 'lineUsers', userData.lineUserId));
+        } catch (err) {
+          console.error(`Error deleting LINE Bot binding ${userData.lineUserId}:`, err);
+        }
+      }
+
+      // 5. Delete user document
       await deleteDoc(doc(db, 'users', uid));
     } else {
       // Fallback: try to delete anyway to be safe

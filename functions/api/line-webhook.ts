@@ -262,9 +262,8 @@ async function handlePersonalChatEvent(
 
     await firestorePatchDoc(projectId, fsToken, `lineUsers/${lineUserId}`, {
       activeGroupId: targetGroupId,
-      draftExpense: null,
       updatedAt: new Date(),
-    }, ["activeGroupId", "draftExpense", "updatedAt"]);
+    }, ["activeGroupId", "updatedAt"]);
 
     await replyLineMessages(
       replyToken,

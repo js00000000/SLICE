@@ -77,27 +77,9 @@ export interface UserSettings {
   lineUserId?: string | null;
 }
 
-export interface LineDraftExpense {
-  step: 'description' | 'amount' | 'currency' | 'paid_by' | 'multi_payer_select' | 'multi_payer_amount' | 'split_among' | 'custom_split_amount' | 'confirm';
-  groupId: string;
-  description?: string;
-  amount?: number;
-  currency?: string;
-  isMultiplePayers?: boolean;
-  paidBy?: string;
-  payments?: Payment[];
-  pendingPayerId?: string;
-  isCustomSplit?: boolean;
-  splitAmong?: string[];
-  splits?: Payment[];
-  customSplitIndex?: number;
-  updatedAt?: Timestamp;
-}
-
 export interface LineUserBinding {
   firebaseUid: string;
   activeGroupId: string | null;
-  draftExpense?: LineDraftExpense | null;
   updatedAt?: Timestamp;
 }
 

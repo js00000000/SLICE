@@ -513,7 +513,6 @@ export const firebaseService = {
     batch.set(doc(db, 'lineUsers', lineUserId), {
       firebaseUid,
       activeGroupId: null,
-      draftExpense: null,
       updatedAt: serverTimestamp(),
     });
     batch.set(doc(db, 'users', firebaseUid), {
