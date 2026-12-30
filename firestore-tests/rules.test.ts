@@ -353,4 +353,41 @@ describe('LINE Bot account binding rules (/lineBindTokens & /lineUsers)', () => 
     await assertFails(deleteDoc(doc(asUser(ATTACKER), 'lineUsers', 'U_MEMBER')));
     await assertSucceeds(deleteDoc(doc(asUser(MEMBER), 'lineUsers', 'U_MEMBER')));
   });
+
+  it('SECURITY: group members cannot create, update, or delete expenses when settledAt is set', async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, 'groups', GID), {
+        name: 'Settled Trip',
+        createdBy: HOST,
+        joinId: TOKEN,
+        settledAt: '2026-07-21T00:00:00.000Z',
+        settledBy: HOST,
+      });
+      await setDoc(doc(db, 'groups', GID, 'claimedUserIds', MEMBER), { memberId: 'm-1' });
+      await setDoc(doc(db, 'groups', GID, 'expenses', 'exp-1'), {
+        description: 'Dinner',
+        amount: 100,
+        paidBy: 'm-1',
+        splitAmong: ['m-1'],
+        createdBy: 'm-1',
+      });
+    });
+
+    await assertFails(
+      setDoc(doc(asUser(MEMBER), 'groups', GID, 'expenses', 'exp-2'), {
+        description: 'Late snack',
+        amount: 50,
+        paidBy: 'm-1',
+        splitAmong: ['m-1'],
+        createdBy: 'm-1',
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(asUser(MEMBER), 'groups', GID, 'expenses', 'exp-1'), {
+        amount: 999,
+      }),
+    );
+    const { deleteDoc } = await import('firebase/firestore');
+    await assertFails(deleteDoc(doc(asUser(MEMBER), 'groups', GID, 'expenses', 'exp-1')));
+  });
 });

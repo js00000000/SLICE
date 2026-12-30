@@ -232,12 +232,18 @@ service cloud.firestore {
 
       // Expenses subcollection — gated on group membership to prevent data leaks
       // and unauthorized writes by users who are not part of this group.
+      // Writes are also blocked once the host settles the group (`settledAt` set).
+      function isGroupUnsettled() {
+        return !('settledAt' in get(/databases/$(database)/documents/groups/$(groupId)).data);
+      }
+
       match /expenses/{expenseId} {
         allow read: if isAdmin() || isGroupMember(groupId);
 
         // `currency` is optional (legacy expenses lack it); size() counts UTF-8
         // bytes, so the cap is 12 for a 4-character CJK code (see note above).
         allow create: if isGroupMember(groupId)
+          && isGroupUnsettled()
           && request.resource.data.amount is number
           && request.resource.data.amount > 0
           && request.resource.data.description is string
@@ -248,6 +254,7 @@ service cloud.firestore {
                   && request.resource.data.currency.size() <= 12));
 
         allow update: if isGroupMember(groupId)
+          && isGroupUnsettled()
           && request.resource.data.amount is number
           && request.resource.data.amount > 0
           && request.resource.data.description is string
@@ -257,7 +264,7 @@ service cloud.firestore {
                   && request.resource.data.currency.size() >= 1
                   && request.resource.data.currency.size() <= 12));
 
-        allow delete: if isAdmin() || isGroupMember(groupId);
+        allow delete: if isAdmin() || (isGroupMember(groupId) && isGroupUnsettled());
       }
 
       // Manual settlement records subcollection

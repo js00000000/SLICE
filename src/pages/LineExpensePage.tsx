@@ -92,6 +92,13 @@ export function LineExpensePage() {
   const handleSave = async (data: ExpenseInput) => {
     if (!groupId || !currentMemberId) return;
     try {
+      const latestGroupSnap = await getDoc(doc(db, 'groups', groupId));
+      if (latestGroupSnap.exists() && latestGroupSnap.data().settledAt) {
+        setGroup({ id: latestGroupSnap.id, ...latestGroupSnap.data() } as Group);
+        setShowModal(false);
+        toast.error(t('settle.locked_msg'));
+        return;
+      }
       await firebaseService.addExpense(groupId, currentMemberId, data);
       toast.success(t('expenses.added'));
       navigate(`/group/${groupId}/expenses`, { replace: true });
