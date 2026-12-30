@@ -36,6 +36,30 @@ service cloud.firestore {
       allow write: if isOwner(userId) || isAdmin();
     }
 
+    // One-time tokens issued by LINE Bot webhook for binding a LINE account
+    match /lineBindTokens/{token} {
+      allow get: if isAuthenticated();
+      allow list, create, delete: if isAdmin();
+      allow update: if isAuthenticated()
+        && resource.data.used == false
+        && request.resource.data.used == true
+        && request.resource.data.lineUserId == resource.data.lineUserId
+        && request.resource.data.expiresAt == resource.data.expiresAt;
+    }
+
+    // LINE Bot 1-on-1 user binding & active group state
+    match /lineUsers/{lineUserId} {
+      allow get: if isAdmin() || (isAuthenticated() && resource.data.firebaseUid == request.auth.uid);
+      allow list: if isAdmin();
+      allow create: if isAuthenticated() && request.resource.data.firebaseUid == request.auth.uid;
+      allow update: if isAdmin() || (
+        isAuthenticated()
+        && resource.data.firebaseUid == request.auth.uid
+        && request.resource.data.firebaseUid == request.auth.uid
+      );
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.firebaseUid == request.auth.uid);
+    }
+
     // Currency settings validation. Codes are free-form, max 4 characters —
     // string.size() in rules counts UTF-8 bytes, so 4 CJK chars (e.g. "日圓")
     // can be up to 12 bytes; the client enforces the 4-character limit.

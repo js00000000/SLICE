@@ -482,5 +482,57 @@ export const firebaseService = {
     await setDoc(doc(db, 'users', userId), {
       lastGroupId: groupId,
     }, { merge: true });
+  },
+
+  async getUserLineBotId(userId: string): Promise<string | null> {
+    const userSnap = await getDoc(doc(db, 'users', userId));
+    if (!userSnap.exists()) return null;
+    return (userSnap.data().lineUserId as string | null | undefined) ?? null;
+  },
+
+  async consumeLineBindToken(token: string, firebaseUid: string): Promise<{ lineUserId: string }> {
+    const tokenRef = doc(db, 'lineBindTokens', token);
+    const tokenSnap = await getDoc(tokenRef);
+    if (!tokenSnap.exists()) {
+      throw new Error('TOKEN_NOT_FOUND');
+    }
+    const data = tokenSnap.data();
+    if (data.used) {
+      throw new Error('TOKEN_USED');
+    }
+    const expiresAtMs = data.expiresAt?.toMillis ? data.expiresAt.toMillis() : 0;
+    if (expiresAtMs && Date.now() > expiresAtMs) {
+      throw new Error('TOKEN_EXPIRED');
+    }
+    const lineUserId = data.lineUserId as string;
+    if (!lineUserId) {
+      throw new Error('TOKEN_INVALID');
+    }
+
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'lineUsers', lineUserId), {
+      firebaseUid,
+      activeGroupId: null,
+      draftExpense: null,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'users', firebaseUid), {
+      lineUserId,
+    }, { merge: true });
+    batch.update(tokenRef, {
+      used: true,
+    });
+    await batch.commit();
+
+    return { lineUserId };
+  },
+
+  async unbindLineBotAccount(firebaseUid: string, lineUserId: string): Promise<void> {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'lineUsers', lineUserId));
+    batch.update(doc(db, 'users', firebaseUid), {
+      lineUserId: deleteField(),
+    });
+    await batch.commit();
   }
 };

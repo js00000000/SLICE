@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import { X, User as LucideUser, Link2, Unlink, Loader2, Trash2 } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { X, User as LucideUser, Link2, Unlink, Loader2, Trash2, Bot } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import toast from 'react-hot-toast';
 import type { Member } from '../types';
 import { useDialog } from '../contexts/DialogContext';
 import { useScrollLock } from '../hooks/useScrollLock';
 import { useAuth } from '../contexts/AuthContext';
 import { LINE_PROVIDER_ID } from '../lib/firebase';
+import { firebaseService } from '../lib/firebaseService';
 import { SponsorModal } from './SponsorModal';
 
 interface ProfileModalProps {
@@ -30,6 +32,34 @@ export function ProfileModal({
   } = useAuth();
   const [name, setName] = useState(currentMember.name || '');
   const [isSponsorOpen, setIsSponsorOpen] = useState(false);
+  const [lineBotUserId, setLineBotUserId] = useState<string | null>(null);
+  const [unbindingBot, setUnbindingBot] = useState(false);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    firebaseService.getUserLineBotId(user.uid).then(setLineBotUserId).catch(() => {});
+  }, [user?.uid]);
+
+  const handleUnbindLineBot = async () => {
+    if (!user?.uid || !lineBotUserId) return;
+    const isConfirmed = await confirm(t('profile.line_bot_unbind_confirm'), {
+      title: t('profile.line_bot_title'),
+      confirmLabel: t('profile.line_bot_unbind'),
+      cancelLabel: t('common.cancel'),
+    });
+    if (!isConfirmed) return;
+    try {
+      setUnbindingBot(true);
+      await firebaseService.unbindLineBotAccount(user.uid, lineBotUserId);
+      setLineBotUserId(null);
+      toast.success(t('profile.line_bot_unbind_success'));
+    } catch (err) {
+      console.error('Failed to unbind LINE Bot:', err);
+      toast.error(t('common.error'));
+    } finally {
+      setUnbindingBot(false);
+    }
+  };
 
   const isGoogleLinked = user?.providerData.some(p => p.providerId === 'google.com') || false;
   const isLineLinked = user?.providerData.some(p => p.providerId === LINE_PROVIDER_ID || p.providerId.includes('line')) || false;
@@ -236,6 +266,33 @@ export function ProfileModal({
                 )}
                 {t('profile.link_line')}
               </button>
+            )}
+          </div>
+
+          {/* LINE Bot Assistant Row */}
+          <div className="pt-5 border-t-2 border-dashed border-main-text/10 flex items-center justify-between gap-3 flex-wrap">
+            <h3 className="text-sm font-black font-nunito text-main-text flex items-center gap-2">
+              <Bot className="w-4 h-4 text-[#06C755] stroke-[2.5]" />
+              {t('profile.line_bot_title')}
+            </h3>
+            {lineBotUserId ? (
+              <button
+                type="button"
+                onClick={handleUnbindLineBot}
+                disabled={unbindingBot}
+                className="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-600 border-2 border-red-500 rounded-xl text-xs font-black font-nunito transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer shadow-[2px_2px_0px_rgba(239,68,68,0.2)] active:translate-x-[1px] active:translate-y-[1px]"
+              >
+                {unbindingBot ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-red-600" />
+                ) : (
+                  <Unlink className="w-3.5 h-3.5 stroke-[2.5]" />
+                )}
+                {t('profile.line_bot_unbind')}
+              </button>
+            ) : (
+              <span className="px-3 py-1.5 bg-gray-100 text-gray-500 border border-gray-200 rounded-lg text-xs font-bold">
+                {t('profile.line_bot_not_bound')}
+              </span>
             )}
           </div>
 

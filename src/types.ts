@@ -72,6 +72,38 @@ export interface UserSettings {
   createdOn?: Timestamp;
   lastLoginOn?: Timestamp;
   isAnonymous?: boolean;
-  loginMethod?: 'anonymous' | 'google';
+  loginMethod?: 'anonymous' | 'google' | 'line';
   country?: string | null;
+  lineUserId?: string | null;
+}
+
+export interface LineDraftExpense {
+  step: 'description' | 'amount' | 'currency' | 'paid_by' | 'multi_payer_select' | 'multi_payer_amount' | 'split_among' | 'custom_split_amount' | 'confirm';
+  groupId: string;
+  description?: string;
+  amount?: number;
+  currency?: string;
+  isMultiplePayers?: boolean;
+  paidBy?: string;
+  payments?: Payment[];
+  pendingPayerId?: string;
+  isCustomSplit?: boolean;
+  splitAmong?: string[];
+  splits?: Payment[];
+  customSplitIndex?: number;
+  updatedAt?: Timestamp;
+}
+
+export interface LineUserBinding {
+  firebaseUid: string;
+  activeGroupId: string | null;
+  draftExpense?: LineDraftExpense | null;
+  updatedAt?: Timestamp;
+}
+
+export interface LineBindToken {
+  lineUserId: string;
+  used: boolean;
+  expiresAt: Timestamp;
+  createdAt?: Timestamp;
 }

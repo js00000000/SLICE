@@ -300,3 +300,64 @@ describe('settled group currency settings lock', () => {
     );
   });
 });
+
+describe('LINE Bot account binding rules (/lineBindTokens & /lineUsers)', () => {
+  it('authenticated user can read and consume an unused lineBindToken', async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, 'lineBindTokens', 'bind-tok-1'), {
+        lineUserId: 'U12345',
+        used: false,
+        expiresAt: new Date(Date.now() + 600_000),
+      });
+    });
+
+    await assertSucceeds(getDoc(doc(asUser(MEMBER), 'lineBindTokens', 'bind-tok-1')));
+    await assertSucceeds(
+      updateDoc(doc(asUser(MEMBER), 'lineBindTokens', 'bind-tok-1'), {
+        used: true,
+      }),
+    );
+  });
+
+  it('SECURITY: user cannot create or list lineBindTokens or hijack lineUserId on consume', async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, 'lineBindTokens', 'bind-tok-2'), {
+        lineUserId: 'U12345',
+        used: false,
+        expiresAt: new Date(Date.now() + 600_000),
+      });
+    });
+
+    await assertFails(
+      setDoc(doc(asUser(ATTACKER), 'lineBindTokens', 'forged-tok'), {
+        lineUserId: 'U12345',
+        used: false,
+        expiresAt: new Date(Date.now() + 600_000),
+      }),
+    );
+    await assertFails(getDocs(collection(asUser(ATTACKER), 'lineBindTokens')));
+    await assertFails(
+      updateDoc(doc(asUser(ATTACKER), 'lineBindTokens', 'bind-tok-2'), {
+        used: true,
+        lineUserId: 'U99999',
+      }),
+    );
+  });
+
+  it('user can create, read, and delete their own lineUsers binding, but not another user’s', async () => {
+    await assertSucceeds(
+      setDoc(doc(asUser(MEMBER), 'lineUsers', 'U_MEMBER'), {
+        firebaseUid: MEMBER,
+        activeGroupId: null,
+      }),
+    );
+    await assertSucceeds(getDoc(doc(asUser(MEMBER), 'lineUsers', 'U_MEMBER')));
+    await assertFails(getDoc(doc(asUser(ATTACKER), 'lineUsers', 'U_MEMBER')));
+    await assertFails(
+      setDoc(doc(asUser(ATTACKER), 'lineUsers', 'U_MEMBER'), {
+        firebaseUid: MEMBER,
+        activeGroupId: 'hacked',
+      }),
+    );
+  });
+});

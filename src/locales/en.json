@@ -194,7 +194,26 @@
     "feedback_title": "Share Your Feedback",
     "feedback_btn": "Give Feedback",
     "sponsor_title": "Sponsor Our Project",
-    "sponsor_btn": "Sponsor"
+    "sponsor_btn": "Sponsor",
+    "line_bot_title": "LINE Bot Assistant",
+    "line_bot_bound": "Bound",
+    "line_bot_not_bound": "Not Bound",
+    "line_bot_unbind": "Unbind",
+    "line_bot_unbind_confirm": "Unbind your LINE Bot 1-on-1 chat from this SLICE account?",
+    "line_bot_unbind_success": "LINE Bot unbound successfully"
+  },
+  "line_bind": {
+    "title": "Bind LINE Bot",
+    "subtitle": "Connect your LINE 1-on-1 chat with your SLICE account to log expenses directly from LINE.",
+    "binding": "Binding your LINE account...",
+    "success_title": "Binding Complete!",
+    "success_desc": "Your LINE account is now linked to SLICE. Return to the LINE Bot chat and choose a group to start logging expenses.",
+    "error_title": "Binding Failed",
+    "error_missing_token": "Missing binding token. Please click the bind link sent by the SLICE LINE Bot.",
+    "error_expired": "This binding link has expired. Please message the LINE Bot again to get a new link.",
+    "error_used": "This binding link has already been used.",
+    "error_invalid": "Invalid binding link. Please message the LINE Bot again to get a new link.",
+    "go_home": "Back to Home"
   },
   "balances": {
     "title": "Balances",

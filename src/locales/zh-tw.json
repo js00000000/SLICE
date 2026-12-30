@@ -194,7 +194,26 @@
     "feedback_title": "提供意見與回饋",
     "feedback_btn": "提供回饋",
     "sponsor_title": "贊助支持開發者",
-    "sponsor_btn": "贊助支持"
+    "sponsor_btn": "贊助支持",
+    "line_bot_title": "LINE 記帳機器人",
+    "line_bot_bound": "已綁定",
+    "line_bot_not_bound": "未綁定",
+    "line_bot_unbind": "解除綁定",
+    "line_bot_unbind_confirm": "確定要解除 LINE 記帳機器人私訊與此 SLICE 帳號的綁定嗎？",
+    "line_bot_unbind_success": "已解除 LINE 記帳機器人綁定"
+  },
+  "line_bind": {
+    "title": "綁定 LINE 記帳機器人",
+    "subtitle": "將您的 LINE 個人聊天室與 SLICE 帳號連結，即可直接在 LINE 私訊中快速記帳。",
+    "binding": "正在綁定您的 LINE 帳號...",
+    "success_title": "綁定成功！",
+    "success_desc": "您的 LINE 帳號已成功連結至 SLICE！請返回 LINE 機器人聊天室選擇要記帳的群組。",
+    "error_title": "綁定失敗",
+    "error_missing_token": "缺少綁定驗證碼，請從 SLICE LINE 機器人私訊中點擊連結進入。",
+    "error_expired": "此綁定連結已過期，請在 LINE 機器人私訊中重新發送訊息取得新連結。",
+    "error_used": "此綁定連結已被使用過。",
+    "error_invalid": "無效的綁定連結，請在 LINE 機器人私訊中重新取得連結。",
+    "go_home": "返回首頁"
   },
   "balances": {
     "title": "結算金額",
