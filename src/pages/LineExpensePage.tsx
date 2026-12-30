@@ -42,6 +42,32 @@ export function LineExpensePage() {
 
     const loadGroupData = async () => {
       try {
+        const lineUserId = await firebaseService.getUserLineBotId(user.uid);
+        if (!lineUserId) {
+          if (!cancelled) {
+            setErrorKey('line_expense.error_not_bound');
+            setLoading(false);
+          }
+          return;
+        }
+
+        const lineUserSnap = await getDoc(doc(db, 'lineUsers', lineUserId));
+        if (!lineUserSnap.exists()) {
+          if (!cancelled) {
+            setErrorKey('line_expense.error_not_bound');
+            setLoading(false);
+          }
+          return;
+        }
+
+        if (lineUserSnap.data().activeGroupId !== groupId) {
+          if (!cancelled) {
+            setErrorKey('line_expense.error_group_changed');
+            setLoading(false);
+          }
+          return;
+        }
+
         const groupSnap = await getDoc(doc(db, 'groups', groupId));
         if (!groupSnap.exists()) {
           if (!cancelled) {

@@ -221,6 +221,8 @@
     "error_missing_group": "No group specified. Please choose a group in the LINE Bot first.",
     "error_group_not_found": "This group could not be found.",
     "error_not_member": "You have not claimed a member in this group yet.",
+    "error_not_bound": "Your LINE Bot is not bound to this SLICE account. Please message the LINE Bot to bind first.",
+    "error_group_changed": "Your active LINE Bot group has changed. Please tap the latest menu in LINE.",
     "error_load_failed": "Failed to load group details. Please try again.",
     "view_group": "Open Group"
   },

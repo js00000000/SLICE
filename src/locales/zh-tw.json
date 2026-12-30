@@ -221,6 +221,8 @@
     "error_missing_group": "未指定群組，請先在 LINE 機器人中選擇要記帳的群組。",
     "error_group_not_found": "找不到此群組。",
     "error_not_member": "您尚未在此群組中認領成員身分。",
+    "error_not_bound": "此 SLICE 帳號尚未綁定 LINE 記帳機器人，請先至 LINE 機器人聊天室重新綁定。",
+    "error_group_changed": "您目前在 LINE 機器人綁定的群組已變更，請使用 LINE 中最新的選單連結。",
     "error_load_failed": "讀取群組資料失敗，請重試。",
     "view_group": "前往群組"
   },
