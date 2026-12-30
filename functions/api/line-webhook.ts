@@ -746,7 +746,7 @@ async function handleDraftExpenseStep(
                       type: "action",
                       action: {
                         type: "message",
-                        label: `填入剩餘 (${remaining})`,
+                        label: `填入剩餘 (${remaining})`.slice(0, 20),
                         text: String(remaining),
                       },
                     }]
@@ -1481,7 +1481,7 @@ async function replyPaidByFlex(
       height: "sm",
       action: {
         type: "postback",
-        label: "👥 多人付款 (Multiple Payers)",
+        label: "👥 多人付款",
         data: "action=start_multi_payer",
         displayText: "多人付款",
       },
@@ -1848,7 +1848,7 @@ async function promptCustomSplitMember(
                   type: "action",
                   action: {
                     type: "message",
-                    label: `填入剩餘 (${remaining})`,
+                    label: `填入剩餘 (${remaining})`.slice(0, 20),
                     text: String(remaining),
                   },
                 }]
