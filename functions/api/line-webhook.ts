@@ -378,13 +378,35 @@ async function handlePersonalChatEvent(
   }
 
   const activeInfo = await loadGroupAndMember(projectId, fsToken, activeGroupId, firebaseUid);
+  if (!activeInfo || !activeInfo.member) {
+    await firestorePatchDoc(
+      projectId,
+      fsToken,
+      `lineUsers/${lineUserId}`,
+      { activeGroupId: null, updatedAt: new Date() },
+      ["activeGroupId", "updatedAt"],
+      true
+    ).catch(() => {});
+    await showGroupSelector(
+      projectId,
+      fsToken,
+      firebaseUid,
+      null,
+      replyToken,
+      env.LINE_CHANNEL_ACCESS_TOKEN,
+      appUrl,
+      "原本綁定的群組已失效或您已離開該群組，請重新選擇群組："
+    );
+    return;
+  }
+
   await replyLineMessages(
     replyToken,
     [
       {
         type: "flex",
         altText: "【SLICE】個人記帳選單",
-        contents: createPersonalMenuFlex(activeInfo?.group ?? null, activeInfo?.member ?? null, appUrl),
+        contents: createPersonalMenuFlex(activeInfo.group, activeInfo.member, appUrl),
       },
     ],
     env.LINE_CHANNEL_ACCESS_TOKEN
@@ -454,7 +476,14 @@ async function showGroupSelector(
 
   const groups: GroupDoc[] = [];
   for (const gid of groupIdSet) {
-    const gData = await firestoreGetDoc(projectId, fsToken, `groups/${gid}`);
+    const claimDoc = await firestoreGetDoc(
+      projectId,
+      fsToken,
+      `groups/${encodeURIComponent(gid)}/claimedUserIds/${encodeURIComponent(firebaseUid)}`
+    );
+    if (!claimDoc) continue;
+
+    const gData = await firestoreGetDoc(projectId, fsToken, `groups/${encodeURIComponent(gid)}`);
     if (gData) {
       groups.push({
         id: gid,
