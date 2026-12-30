@@ -639,10 +639,9 @@ function createPersonalMenuFlex(
       color: "#FF6B35",
       height: "sm",
       action: {
-        type: "postback",
+        type: "uri",
         label: "➕ 記一筆支出",
-        data: "action=start_expense",
-        displayText: "記帳",
+        uri: `${appUrl}/line-expense?groupId=${encodeURIComponent(activeGroup.id)}&openExternalBrowser=1`,
       },
     });
   }
